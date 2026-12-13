@@ -12,6 +12,7 @@ from playwright.sync_api import expect, sync_playwright
 ROOT = Path(__file__).resolve().parents[1]
 URL = 'https://mis-local.test/'
 NS = {'w': 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'}
+BLOOD_LOSS = 'Кровопотеря во время оперативного вмешательства (операции):'
 
 
 def download(page, selector, path):
@@ -39,6 +40,16 @@ def word_details(path):
         assert docx.testzip() is None
         root = ElementTree.fromstring(docx.read('word/document.xml'))
         return root, docx.namelist()
+
+
+def word_sheets(path):
+    root, _ = word_details(path)
+    sheets = [[]]
+    for paragraph in root.findall('w:body/w:p', NS):
+        if paragraph.find('w:pPr/w:pageBreakBefore', NS) is not None:
+            sheets.append([])
+        sheets[-1].append(''.join(node.text or '' for node in paragraph.findall('.//w:t', NS)))
+    return ['\n'.join(lines) for lines in sheets]
 
 
 def assert_document(path, sheets):
@@ -99,6 +110,7 @@ def test(browser, tmp):
     assert protocol(page).inner_text().count('трехкратной обработки') == 1
     assert page.locator('.clinic-logo').count() == 0
     assert 'частоты пульса): 76' in page.locator('.docbody').first.inner_text()
+    assert page.locator('#bloodLoss').input_value() == 'минимальная'
 
     page.locator('#secLabs > summary').click()
     assert page.locator('#hrAdm').input_value() == '76'
@@ -122,7 +134,7 @@ def test(browser, tmp):
     assert page.locator('#secHosp textarea').count() == 0
     page.locator('#scen [data-sc="day"]').click()
     assert titles(page) == case_one
-    assert_document(download(page,page.locator('#docxBtn'),tmp/'day.docx'),6)
+    assert BLOOD_LOSS + ' минимальная' in assert_document(download(page,page.locator('#docxBtn'),tmp/'day.docx'),6)
 
     for key,term in [('blef_trans','трансконъюнктив'),('pinch','пинч'),('temporal','височный лифтинг')]:
         pick(page,key,term)
@@ -135,8 +147,18 @@ def test(browser, tmp):
     expect_order = r'верхних век.*трансконъюнктив.*височный.*пинч'
     assert re.search(expect_order,protocol(page).locator('p').filter(has_text='Наименование оперативного').inner_text(),re.I)
     assert protocol(page).inner_text().count('трехкратной обработки') == 1
+    loss_row = protocol(page).locator('p').filter(has_text=BLOOD_LOSS)
+    page.locator('#bloodLoss').fill('')
+    assert loss_row.inner_text().strip() == BLOOD_LOSS
     reordered=download(page,page.locator('#docxBtn'),tmp/'reordered.docx')
-    assert any(re.search(expect_order,text,re.I) for text in assert_document(reordered,6))
+    reordered_text = assert_document(reordered,6)
+    assert any(re.search(expect_order,text,re.I) for text in reordered_text)
+    assert [text.strip() for text in reordered_text if text.startswith(BLOOD_LOSS)] == [BLOOD_LOSS]
+    custom_loss = '47  мл (учебная оценка)'
+    page.locator('#bloodLoss').fill(custom_loss)
+    assert loss_row.text_content() == BLOOD_LOSS + ' ' + custom_loss
+    custom_word = download(page,page.locator('#docxBtn'),tmp/'custom-loss.docx')
+    assert BLOOD_LOSS + ' ' + custom_loss in assert_document(custom_word,6)
     assert protocol(page).get_by_text('Z41.1',exact=False).first.inner_text().count('Z41.1') == 1
     for key in ['blef_up','blef_trans','pinch','temporal']:
         rows = protocol(page).locator(f'[data-edit-key^="stage-{key}-"]')
@@ -187,17 +209,32 @@ def test(browser, tmp):
     settings.get_by_role('button',name='Добавить набор').click()
     recommendation=settings.locator('summary',has_text='Новый набор').locator('..')
     recommendation.get_by_label('Название',exact=True).fill('Учебный набор')
-    recommendation.get_by_label('Назначения, по одному на строку').fill('Учебная схема, доза А\nУчебная схема, доза Б')
+    assert recommendation.get_by_label('Экземпляр набора').input_value() == 'history'
+    recommendation.get_by_label('Экземпляр набора').select_option('both')
+    for index, dose in enumerate(['А','Б','В'],1):
+        recommendation.get_by_role('button',name='Добавить строку',exact=True).click()
+        recommendation.get_by_label('Строка '+str(index),exact=True).fill('Учебная схема, доза '+dose)
+    recommendation.get_by_label('Экземпляр строки 2').select_option('history')
+    recommendation.get_by_label('Экземпляр строки 3').select_option('patient')
     recommendation.locator('summary').get_by_text('Привязать к операциям').click()
     recommendation.locator('summary').get_by_text('Веки',exact=True).click()
     recommendation.get_by_label('Блефаропластика верхних век',exact=True).check()
     settings.get_by_role('button',name='Закрыть').click()
     page.locator('#doctorSel').select_option(label='Хирург Учебный')
     page.locator('#secRec > summary').click()
-    page.locator('#recSug').get_by_role('button',name='Учебный набор').click()
-    page.locator('#recSug').get_by_role('button',name='Учебный набор').click()
-    for index,audience in enumerate(['both','history','patient','history'],1):
-        page.get_by_label('Экземпляр '+str(index)).select_option(audience)
+    add_set = page.locator('#recSug').get_by_role('button',name='Учебный набор')
+    add_set.click()
+    assert page.locator('#recList select').evaluate_all('items=>items.map(item=>item.value)') == ['both','history','patient']
+    first_download = download(page,page.locator('#docxBtn'),tmp/'one-click.docx')
+    history, patient = word_sheets(first_download)[-2:]
+    assert history.count('Учебная схема, доза А') == patient.count('Учебная схема, доза А') == 1
+    assert 'Учебная схема, доза Б' in history and 'Учебная схема, доза Б' not in patient
+    assert 'Учебная схема, доза В' in patient and 'Учебная схема, доза В' not in history
+    add_set.click()
+    assert page.locator('#recList .case-rec').count() == 3
+    page.locator('#recNew').fill('Учебная схема без настройки')
+    page.locator('#recAdd').click()
+    assert page.locator('#recList select').nth(3).input_value() == 'history'
     patient=page.locator('.docbody').last.inner_text()
     assert patient.count('Учебная схема, доза А') == 1
     assert 'Учебная схема, доза Б' not in patient
@@ -208,6 +245,9 @@ def test(browser, tmp):
     assert any('Условная запись' in text for text in texts)
     assert any(re.search(r'верхних век.*трансконъюнктив.*пинч.*височный',text,re.I) for text in texts)
     assert 'word/media/logo.png' in word_details(updated)[1]
+    history, patient = word_sheets(updated)[-2:]
+    assert history.count('Учебная схема, доза А') == patient.count('Учебная схема, доза А') == 1
+    assert 'Учебная схема без настройки' in history and 'Учебная схема без настройки' not in patient
 
     page.locator('#settingsBtn').click()
     settings.get_by_role('button',name='Импорт и экспорт').click()

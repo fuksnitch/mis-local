@@ -221,7 +221,7 @@ function collect(){
     tEve:$("tEve").value, tMor:$("tMor").value, tDay:$("tDay").value,
     tDisch:$("tDisch").value,
     consult:$("consult").checked, dConsult:$("dConsult").value?new Date($("dConsult").value+"T00:00:00"):null,
-    bloodLoss:val("bloodLoss")||"минимальная", phone:val("phone"),
+    bloodLoss:$("bloodLoss").value, phone:val("phone"),
     primaryDiagnosis:val("primaryDiagnosis"),
     doctor:val("doctor")||BLANK, position:val("position")||"Врач - пластический хирург",
     doc2:$("doc2On").checked?{name:val("doctor2")||BLANK,position:val("position2")||"Врач - пластический хирург",phone:val("phone2"),assistant:val("assistant2")}:null,

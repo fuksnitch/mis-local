@@ -11,9 +11,25 @@ const shorten=value=>typeof value==="string"?value:"";
 const list=value=>Array.isArray(value)?value:[];
 const idValid=id=>/^[a-z][a-z0-9_]{0,70}$/.test(id)&&!["external","constructor","prototype"].includes(id);
 const uid=()=>"u"+Array.from(crypto.getRandomValues(new Uint32Array(3)),n=>n.toString(16)).join("");
+const defaultRecommendationAudience="history";
+const recommendationAudiences={history:"В историю",patient:"Пациенту",both:"В оба"};
+const recommendationAudienceOptions=Object.entries(recommendationAudiences);
+function readRecommendation(set){
+  return {
+    id:typeof set.id==="string"&&idValid(set.id)?set.id:uid(),
+    label:shorten(set.label),
+    audience:Object.hasOwn(recommendationAudiences,set.audience)?set.audience:defaultRecommendationAudience,
+    items:list(set.items).map(item=>({
+      id:typeof item?.id==="string"&&idValid(item.id)?item.id:uid(),
+      text:typeof item==="string"?item:shorten(item?.text),
+      audience:Object.hasOwn(recommendationAudiences,item?.audience)?item.audience:""
+    })),
+    ops:list(set.ops)
+  };
+}
 function defaultProfile(){
   return {header:{lines:[],logo:""},staff:[],groups:[...START_GROUPS],
-    operations:structuredClone(START_OPS),recommendations:structuredClone(START_RECOMMENDATIONS)};
+    operations:structuredClone(START_OPS),recommendations:START_RECOMMENDATIONS.map(readRecommendation)};
 }
 function readProfile(input){
   const header=input?.header||{};
@@ -28,8 +44,7 @@ function readProfile(input){
     id:idValid(p.id)?p.id:uid(), role:p.role,name:shorten(p.name),position:shorten(p.position),phone:shorten(p.phone)
   }));
   const recommendations=list(input?.recommendations).filter(Boolean).map(r=>({
-    id:idValid(r.id)?r.id:uid(), label:shorten(r.label),
-    items:list(r.items).map(shorten).filter(Boolean),
+    ...readRecommendation(r),
     ops:list(r.ops).filter(key=>Object.hasOwn(operations,key))
   }));
   const logo=shorten(header.logo);
@@ -292,6 +307,24 @@ function removeOperation(key){
 }
 function editRecommendations(){
   const cards=profile.recommendations.map(item=>{
+    const rows=container("prefs-stack");
+    const inheritedLabel=()=> "Как у набора ("+recommendationAudiences[item.audience]+")";
+    function renderRows(){
+      rows.replaceChildren(...item.items.map((entry,i)=>{
+        const label="Строка "+(i+1);
+        return container("recrow case-rec",
+          field(label,entry.text,value=>{entry.text=value;saveProfile();},"textarea"),
+          selectField("Экземпляр строки "+(i+1),entry.audience,[["",inheritedLabel()],...recommendationAudienceOptions],
+            value=>{entry.audience=value;saveProfile();}),
+          action("Убрать строку",()=>{
+            item.items.splice(i,1);
+            saveProfile();
+            renderRows();
+          })
+        );
+      }));
+    }
+    renderRows();
     const bindings=profile.groups.map(group=>{
       const choices=Object.entries(OPS).filter(([,op])=>op.group===group).map(([key,op])=>
         toggleField(op.label,item.ops.includes(key),value=>{
@@ -302,9 +335,18 @@ function editRecommendations(){
     });
     return panel(item.label||"Новый набор",container("sec-body prefs-stack",
       field("Название",item.label,value=>{item.label=value;saveProfile();}),
-      field("Назначения, по одному на строку",item.items.join("\n"),value=>{
-        item.items=value.split("\n").map(x=>x.trim()).filter(Boolean);saveProfile();
-      },"textarea"),
+      selectField("Экземпляр набора",item.audience,recommendationAudienceOptions,value=>{
+        item.audience=value;
+        rows.querySelectorAll("select option:first-child").forEach(option=>{option.textContent=inheritedLabel();});
+        saveProfile();
+      }),
+      rows,
+      action("Добавить строку",()=>{
+        item.items.push({id:uid(),text:"",audience:""});
+        saveProfile();
+        renderRows();
+        rows.lastElementChild.querySelector("textarea").focus();
+      }),
       panel("Привязать к операциям",container("sec-body",...bindings)),
       action("Удалить набор",()=>{
         profile.recommendations=profile.recommendations.filter(r=>r!==item);
@@ -313,7 +355,7 @@ function editRecommendations(){
     ),!item.label);
   });
   return container("prefs-stack",...cards,action("Добавить набор",()=>{
-    profile.recommendations.push({id:uid(),label:"",items:[],ops:[]});
+    profile.recommendations.push({id:uid(),label:"",audience:defaultRecommendationAudience,items:[],ops:[]});
     saveProfile();renderSettings();
   }));
 }

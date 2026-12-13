@@ -186,32 +186,41 @@ function showParts(parts){
   setStatus(parts.length+" "+plural(parts.length,"документ","документа","документов")+" · текст можно править на листе");
 }
 
+const recommendationTextKey=text=>text.trim().replace(/\s+/g," ").toLocaleLowerCase("ru");
 function recommendationsFor(audience){
   const values=caseRecommendations.filter(item=>[audience,"both"].includes(item.audience))
     .map(item=>item.text.trim()).filter(Boolean);
   const seen=new Set();
   return values.filter(text=>{
-    const key=text.replace(/\s+/g," ").toLocaleLowerCase("ru");
+    const key=recommendationTextKey(text);
     if(seen.has(key))return false;
     seen.add(key);
     return true;
   });
 }
 function addCaseRecommendation(text){
-  caseRecommendations.push({text,audience:""});
+  caseRecommendations.push({text,audience:defaultRecommendationAudience});
+  renderRecommendations();
+  schedule();
+}
+function addRecommendationSet(set){
+  for(const entry of set.items){
+    const text=entry.text.trim();
+    if(!text)continue;
+    const audience=entry.audience||set.audience, source=set.id+":"+entry.id;
+    if(caseRecommendations.some(item=>item.source===source||
+      (item.audience===audience&&recommendationTextKey(item.text)===recommendationTextKey(text))))continue;
+    caseRecommendations.push({text,audience,source});
+  }
   renderRecommendations();
   schedule();
 }
 function renderRecommendations(){
   const visible=profile.recommendations.filter(item=>!item.ops.length||item.ops.some(id=>operationQueue.includes(id)));
-  $("recSug").replaceChildren(...visible.map(item=>action(item.label,()=>{
-    item.items.forEach(text=>caseRecommendations.push({text,audience:""}));
-    renderRecommendations();
-    schedule();
-  },"qchip")));
+  $("recSug").replaceChildren(...visible.map(item=>action(item.label,()=>addRecommendationSet(item),"qchip")));
   $("recList").replaceChildren(...caseRecommendations.map((item,i)=>{
     const text=field("Назначение "+(i+1),item.text,value=>{item.text=value;schedule();},"textarea");
-    const audience=selectField("Экземпляр "+(i+1),item.audience,[["","Выбрать"],["history","В историю"],["patient","Пациенту"],["both","В оба"]],
+    const audience=selectField("Экземпляр "+(i+1),item.audience,recommendationAudienceOptions,
       value=>{item.audience=value;schedule();});
     return container("recrow case-rec",text,audience,action("Убрать",()=>{
       caseRecommendations.splice(i,1);
