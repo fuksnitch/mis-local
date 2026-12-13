@@ -358,19 +358,32 @@
 /* Personal settings and the operation queue use the original form controls. */
 #personal-dialog { width:min(700px,calc(100vw - 24px)); max-height:88dvh; border:1px solid var(--line2); border-radius:var(--r); color:var(--ink); }
 #personal-dialog::backdrop { background:#18212b88; }
-.prefs-title,.prefs-line { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+.prefs-title,.prefs-line { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
 .prefs-title { justify-content:space-between; margin-bottom:10px; }
 .prefs-title h2 { margin:0; font-size:18px; }
-.prefs-stack { display:grid; gap:8px; margin-top:10px; }
+.prefs-stack { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; margin-top:10px; }
 .prefs-stack > .sec { margin-bottom:0; }
-.prefs-line .fld { flex:1 1 160px; }
-.pref-field > span { display:block; margin-bottom:4px; color:var(--ink2); font-weight:600; }
+.prefs-line .fld { flex:1 1 180px; margin:0; }
+.prefs-actions { display:flex; flex-wrap:wrap; gap:6px; }
+.prefs-actions button { margin:0; }
+.pref-field > span { display:block; margin-bottom:6px; color:var(--ink); font-size:12px; font-weight:650; }
+#personal-dialog .themes {
+  justify-content:flex-start; gap:14px 22px; flex-wrap:wrap; padding:10px 0; margin:0 0 12px;
+  border-bottom:1px solid var(--line); color:var(--ink); font-size:13px; font-weight:650;
+}
+.theme-swatches { display:flex; flex-wrap:wrap; gap:12px; }
+.theme-swatches .sw { width:24px; height:24px; }
+.theme-swatches .sw:focus-visible { outline:2px solid var(--ink); outline-offset:4px; }
 .clinic-logo { max-width:120px; max-height:72px; vertical-align:middle; }
 .selchip button:disabled { opacity:.35; cursor:default; }
 .selchip .t { min-width:0; white-space:normal; overflow-wrap:anywhere; }
 .docbody > p[contenteditable]:focus { outline:1px solid var(--accent); }
-.case-rec { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:5px; align-items:end; }
-.case-rec label:first-child { grid-column:1/-1; }
+.reclist { gap:8px; margin-top:8px; }
+.case-rec { flex-wrap:wrap; gap:8px 12px; align-items:flex-end; padding:10px; cursor:default; }
+.case-rec .fld { flex:1 1 190px; margin:0; }
+.case-rec .ghost { flex:none; margin:0; }
+.recadd { grid-template-columns:minmax(0,1fr) auto; gap:8px; }
+.abx-fields { margin-bottom:12px; }
 #protocol-fields textarea { width:100%; }
 @media (max-width:900px) {
   #main, #docs, #toolbar { min-width:0; }
@@ -380,4 +393,9 @@
   #docxBtn .lbl-t { display:inline; }
   .sheet .docbody, .op-name, .hint { overflow-wrap:anywhere; }
   .row3, .row2, .pat-row { grid-template-columns:repeat(auto-fit,minmax(min(110px,100%),1fr)); }
+}
+@media (max-width:420px) {
+  .prefs-line .fld,.case-rec .fld { flex-basis:100%; }
+  .recadd { grid-template-columns:minmax(0,1fr); justify-items:start; }
+  .recadd input { width:100%; }
 }

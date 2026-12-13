@@ -1,6 +1,7 @@
 """Acceptance for the static build. All HTML responses are supplied by the test."""
 import argparse
 import base64
+import json
 import re
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -42,14 +43,33 @@ def word_details(path):
         return root, docx.namelist()
 
 
-def word_sheets(path):
+def word_sheet_paragraphs(path):
     root, _ = word_details(path)
     sheets = [[]]
     for paragraph in root.findall('w:body/w:p', NS):
         if paragraph.find('w:pPr/w:pageBreakBefore', NS) is not None:
             sheets.append([])
-        sheets[-1].append(''.join(node.text or '' for node in paragraph.findall('.//w:t', NS)))
-    return ['\n'.join(lines) for lines in sheets]
+        sheets[-1].append(paragraph)
+    return sheets
+
+
+def word_sheets(path):
+    return ['\n'.join(''.join(node.text or '' for node in p.findall('.//w:t', NS)) for p in paragraphs)
+            for paragraphs in word_sheet_paragraphs(path)]
+
+
+def assert_identical_discharge_copies(path):
+    copies = word_sheet_paragraphs(path)[-2:]
+    for paragraphs in copies:
+        for paragraph in paragraphs:
+            # Word requires a distinct drawing ID for each occurrence of a logo.
+            for image in paragraph.findall('.//{http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing}docPr'):
+                image.attrib.pop('id',None)
+    assert [ElementTree.tostring(p) for p in copies[0]] == [ElementTree.tostring(p) for p in copies[1]]
+    discharge = word_sheets(path)[-1]
+    assert 'ПРОВЕДЕННЫЕ ОБСЛЕДОВАНИЯ, ЛЕЧЕНИЕ, МЕДИЦИНСКАЯ РЕАБИЛИТАЦИЯ:' in discharge
+    assert 'экземпляр' not in discharge.lower()
+    return discharge
 
 
 def assert_document(path, sheets):
@@ -76,6 +96,42 @@ def assert_document(path, sheets):
     return texts
 
 
+def check_theme_layout(page, settings):
+    open_tab = lambda name: settings.get_by_role('button',name=name,exact=True).click()
+    themes = settings.locator('.sw')
+    original = page.viewport_size
+    for width in [1280,375]:
+        page.set_viewport_size({'width':width,'height':820})
+        for theme in themes.all():
+            open_tab('Импорт и экспорт')
+            theme.click()
+            expect(theme).to_have_attribute('aria-pressed','true')
+            assert page.locator('html').get_attribute('data-theme') == theme.get_attribute('data-t')
+            assert settings.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+            assert settings.locator('.themes').evaluate("""el=>{
+                const label=el.querySelector('span'), colors=el.querySelector('.theme-swatches');
+                const a=label.getBoundingClientRect(), b=colors.getBoundingClientRect();
+                return (b.left-a.right>=12||b.top-a.bottom>=10) && getComputedStyle(label).color==='rgb(24, 33, 43)';
+            }""")
+            open_tab('Создать шапку')
+            row = settings.locator('.prefs-line').first
+            assert row.evaluate("""row=>{
+                const field=row.querySelector('.fld'), actions=row.querySelector('.prefs-actions');
+                const a=field.getBoundingClientRect(), b=actions.getBoundingClientRect();
+                return b.left-a.right>=9||b.top-a.bottom>=9;
+            }""")
+            assert settings.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+            open_tab('Библиотека назначений')
+            settings.locator('summary',has_text='Учебный набор').click()
+            row = settings.locator('.case-rec:visible').first
+            assert row.evaluate("""row=>{
+                const field=row.querySelector('textarea').getBoundingClientRect(), button=row.querySelector('button').getBoundingClientRect();
+                return button.left-field.right>=10||button.top-field.bottom>=7;
+            }""")
+            assert settings.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+    page.set_viewport_size(original)
+
+
 def test(browser, tmp):
     context = browser.new_context(accept_downloads=True)
     routes = {URL: ROOT / 'index.html'}
@@ -100,6 +156,8 @@ def test(browser, tmp):
     assert page.locator('#doctor, #assistant, #nurse').evaluate_all('(fields)=>fields.every(el=>!el.value)')
     assert page.get_by_text('Быстрый выбор', exact=True).count() == 0
     assert page.locator('.sheet').count() == 0
+    assert page.locator('#rec-options option').count() == 0
+    assert page.locator('#abx').input_value() == page.locator('#abxOut').input_value() == ''
     page.locator('#fio').fill('Пациент Модельный')
     page.locator('#dob').fill('1990-02-10')
     pick(page,'blef_up','верхних век')
@@ -159,7 +217,22 @@ def test(browser, tmp):
     assert loss_row.text_content() == BLOOD_LOSS + ' ' + custom_loss
     custom_word = download(page,page.locator('#docxBtn'),tmp/'custom-loss.docx')
     assert BLOOD_LOSS + ' ' + custom_loss in assert_document(custom_word,6)
-    assert protocol(page).get_by_text('Z41.1',exact=False).first.inner_text().count('Z41.1') == 1
+    diagnoses = [text for text in reordered_text if text.startswith('Основное заболевание:')]
+    assert len(diagnoses) == 7
+    assert not any(text.startswith('Диагнозы:') for text in reordered_text)
+    for diagnosis in diagnoses:
+        assert diagnosis.startswith('Основное заболевание: Z41.1 ')
+        assert diagnosis.count('Z41.1') == 1
+        assert 'верхних век' in diagnosis and 'нижних век' in diagnosis
+    page.locator('#primaryDiagnosis').fill('Формулировка врача')
+    manual_diagnosis_word = download(page,page.locator('#docxBtn'),tmp/'manual-diagnosis.docx')
+    manual_text = assert_document(manual_diagnosis_word,6)
+    assert [text for text in manual_text if text.startswith('Основное заболевание:')] == [
+        'Основное заболевание: Формулировка врача'] * 7
+    assert not any('Z41.1' in text for text in manual_text)
+    assert any(text.startswith('Осложнения основного заболевания:') for text in manual_text)
+    assert any(text.startswith('Сопутствующие заболевания:') for text in manual_text)
+    page.locator('#primaryDiagnosis').fill('')
     for key in ['blef_up','blef_trans','pinch','temporal']:
         rows = protocol(page).locator(f'[data-edit-key^="stage-{key}-"]')
         assert rows.count() >= 2
@@ -209,45 +282,60 @@ def test(browser, tmp):
     settings.get_by_role('button',name='Добавить набор').click()
     recommendation=settings.locator('summary',has_text='Новый набор').locator('..')
     recommendation.get_by_label('Название',exact=True).fill('Учебный набор')
-    assert recommendation.get_by_label('Экземпляр набора').input_value() == 'history'
-    recommendation.get_by_label('Экземпляр набора').select_option('both')
     for index, dose in enumerate(['А','Б','В'],1):
         recommendation.get_by_role('button',name='Добавить строку',exact=True).click()
         recommendation.get_by_label('Строка '+str(index),exact=True).fill('Учебная схема, доза '+dose)
-    recommendation.get_by_label('Экземпляр строки 2').select_option('history')
-    recommendation.get_by_label('Экземпляр строки 3').select_option('patient')
+    assert recommendation.locator('select').count() == 0
     recommendation.locator('summary').get_by_text('Привязать к операциям').click()
     recommendation.locator('summary').get_by_text('Веки',exact=True).click()
     recommendation.get_by_label('Блефаропластика верхних век',exact=True).check()
+    check_theme_layout(page,settings)
     settings.get_by_role('button',name='Закрыть').click()
     page.locator('#doctorSel').select_option(label='Хирург Учебный')
     page.locator('#secRec > summary').click()
     add_set = page.locator('#recSug').get_by_role('button',name='Учебный набор')
     add_set.click()
-    assert page.locator('#recList select').evaluate_all('items=>items.map(item=>item.value)') == ['both','history','patient']
+    assert page.locator('#recList select').count() == 0
+    assert page.locator('#rec-options option').evaluate_all('options=>options.map(o=>o.value)') == [
+        'Учебная схема, доза '+dose for dose in ['А','Б','В']]
     first_download = download(page,page.locator('#docxBtn'),tmp/'one-click.docx')
-    history, patient = word_sheets(first_download)[-2:]
-    assert history.count('Учебная схема, доза А') == patient.count('Учебная схема, доза А') == 1
-    assert 'Учебная схема, доза Б' in history and 'Учебная схема, доза Б' not in patient
-    assert 'Учебная схема, доза В' in patient and 'Учебная схема, доза В' not in history
+    discharge = assert_identical_discharge_copies(first_download)
+    for dose in ['А','Б','В']:
+        assert discharge.count('Учебная схема, доза '+dose) == 1
+    assert all('Антибиотик' not in sheet for sheet in word_sheets(first_download))
     add_set.click()
     assert page.locator('#recList .case-rec').count() == 3
     page.locator('#recNew').fill('Учебная схема без настройки')
     page.locator('#recAdd').click()
-    assert page.locator('#recList select').nth(3).input_value() == 'history'
-    patient=page.locator('.docbody').last.inner_text()
-    assert patient.count('Учебная схема, доза А') == 1
-    assert 'Учебная схема, доза Б' not in patient
-    assert '000-телефон' in patient and '000-телефон' not in page.locator('.docbody').nth(-2).inner_text()
+    assert 'Учебная схема без настройки' in page.locator('.docbody').last.inner_text()
     assert page.locator('.docbody').last.get_by_text('0000000000000',exact=False).count() == 1
+    inpatient = 'Антибиотик стационарный учебный'
+    outpatient = 'Антибиотик выписной учебный'
+    page.locator('#abx').fill(inpatient)
+    inpatient_word = download(page,page.locator('#docxBtn'),tmp/'inpatient.docx')
+    sheets = word_sheets(inpatient_word)
+    assert [i for i,sheet in enumerate(sheets) if inpatient in sheet] == [2,3]
+    assert all(outpatient not in sheet for sheet in sheets)
+    page.locator('#abx').fill('')
+    page.locator('#abxOut').fill(outpatient)
+    outpatient_word = download(page,page.locator('#docxBtn'),tmp/'outpatient.docx')
+    sheets = word_sheets(outpatient_word)
+    assert [i for i,sheet in enumerate(sheets) if outpatient in sheet] == [5,6]
+    assert all(inpatient not in sheet for sheet in sheets)
+    assert_identical_discharge_copies(outpatient_word)
+    page.locator('#abxOut').fill('Учебная схема, доза А')
+    discharge_row = page.locator('.sheet[data-page="discharge-1"] p').filter(has_text='Дополнительные сведения о пациенте')
+    discharge_row.evaluate('el => { el.lastChild.textContent=" Учебная правка выписки"; el.dispatchEvent(new InputEvent("input",{bubbles:true})); }')
+    assert 'Учебная правка выписки' in page.locator('.sheet[data-page="discharge-2"]').inner_text()
     updated=download(page,page.locator('#docxBtn'),tmp/'combined.docx')
     texts=assert_document(updated,7)
     assert any('Условная запись' in text for text in texts)
     assert any(re.search(r'верхних век.*трансконъюнктив.*пинч.*височный',text,re.I) for text in texts)
     assert 'word/media/logo.png' in word_details(updated)[1]
-    history, patient = word_sheets(updated)[-2:]
-    assert history.count('Учебная схема, доза А') == patient.count('Учебная схема, доза А') == 1
-    assert 'Учебная схема без настройки' in history and 'Учебная схема без настройки' not in patient
+    discharge = assert_identical_discharge_copies(updated)
+    assert discharge.count('Учебная схема, доза А') == 1
+    assert 'Учебная схема без настройки' in discharge
+    assert 'Учебная правка выписки' in discharge
 
     page.locator('#settingsBtn').click()
     settings.get_by_role('button',name='Импорт и экспорт').click()
@@ -258,11 +346,19 @@ def test(browser, tmp):
         assert 'Пациент Проверочный' not in file.read_text()
         assert 'Условная запись' not in file.read_text()
     assert '000-телефон' not in standalone.read_text()
+    old_profile = json.loads(personal.read_text())
+    old_set = old_profile['profile']['recommendations'][0]
+    old_set['audience'] = 'history'
+    for entry, audience in zip(old_set['items'],['both','history','patient']):
+        entry['audience'] = audience
+    old_set['items'].append({**old_set['items'][1],'id':'duplicate','audience':'patient'})
+    legacy = tmp/'legacy.json'
+    legacy.write_text(json.dumps(old_profile))
     page.reload()
     assert page.locator('#fio').input_value() == ''
     page.locator('#opFilter').fill('Учебная операция')
     assert page.locator('.op-name',has_text='Учебная операция').is_visible()
-    isolated=browser.new_context()
+    isolated=browser.new_context(accept_downloads=True)
     isolated.route('**/*',route)
     fresh=isolated.new_page()
     import_url=URL+'import/'
@@ -271,9 +367,18 @@ def test(browser, tmp):
     fresh.locator('#settingsBtn').click()
     imported=fresh.locator('#personal-dialog')
     imported.get_by_role('button',name='Импорт и экспорт').click()
-    imported.locator('input[type=file]').set_input_files(personal)
+    imported.locator('input[type=file]').set_input_files(legacy)
     imported.get_by_role('button',name='Создать шапку',exact=True).click()
     expect(imported.get_by_label('ОГРН',exact=True)).to_have_value('0000000000000')
+    imported.get_by_role('button',name='Закрыть').click()
+    pick(fresh,'blef_up','верхних век')
+    fresh.locator('#secRec > summary').click()
+    fresh.locator('#recSug').get_by_role('button',name='Учебный набор').click()
+    assert fresh.locator('#recList .case-rec').count() == 3
+    old_word = download(fresh,fresh.locator('#docxBtn'),tmp/'legacy-settings.docx')
+    discharge = assert_identical_discharge_copies(old_word)
+    for dose in ['А','Б','В']:
+        assert discharge.count('Учебная схема, доза '+dose) == 1
     isolated.close()
 
     context.set_offline(True)
@@ -281,7 +386,7 @@ def test(browser, tmp):
     routes[offline]=standalone
     before=len(attempts)
     page.goto(offline)
-    page.set_viewport_size({'width':360,'height':800})
+    page.set_viewport_size({'width':375,'height':800})
     assert page.locator('#fio').input_value() == ''
     pick(page,'blef_up','верхних век')
     assert page.locator('#docxBtn').is_visible()

@@ -11,25 +11,20 @@ const shorten=value=>typeof value==="string"?value:"";
 const list=value=>Array.isArray(value)?value:[];
 const idValid=id=>/^[a-z][a-z0-9_]{0,70}$/.test(id)&&!["external","constructor","prototype"].includes(id);
 const uid=()=>"u"+Array.from(crypto.getRandomValues(new Uint32Array(3)),n=>n.toString(16)).join("");
-const defaultRecommendationAudience="history";
-const recommendationAudiences={history:"В историю",patient:"Пациенту",both:"В оба"};
-const recommendationAudienceOptions=Object.entries(recommendationAudiences);
 function readRecommendation(set){
   return {
     id:typeof set.id==="string"&&idValid(set.id)?set.id:uid(),
     label:shorten(set.label),
-    audience:Object.hasOwn(recommendationAudiences,set.audience)?set.audience:defaultRecommendationAudience,
     items:list(set.items).map(item=>({
       id:typeof item?.id==="string"&&idValid(item.id)?item.id:uid(),
-      text:typeof item==="string"?item:shorten(item?.text),
-      audience:Object.hasOwn(recommendationAudiences,item?.audience)?item.audience:""
+      text:typeof item==="string"?item:shorten(item?.text)
     })),
     ops:list(set.ops)
   };
 }
 function defaultProfile(){
   return {header:{lines:[],logo:""},staff:[],groups:[...START_GROUPS],
-    operations:structuredClone(START_OPS),recommendations:START_RECOMMENDATIONS.map(readRecommendation)};
+    operations:structuredClone(START_OPS),recommendations:[]};
 }
 function readProfile(input){
   const header=input?.header||{};
@@ -217,8 +212,8 @@ function editHeader(){
     };
     const up=action("↑",()=>move(-1)), down=action("↓",()=>move(1));
     up.disabled=i===0;down.disabled=i===h.lines.length-1;
-    return container("prefs-line",field("Строка "+(i+1),line,value=>{h.lines[i]=value;update();}),up,down,
-      action("Убрать",()=>{h.lines.splice(i,1);update();renderSettings();}));
+    return container("prefs-line",field("Строка "+(i+1),line,value=>{h.lines[i]=value;update();}),
+      container("prefs-actions",up,down,action("Убрать",()=>{h.lines.splice(i,1);update();renderSettings();})));
   });
   const paste=field("Вставить шапку из Word","",()=>{},"textarea");
   const logo=element("img","","clinic-logo");
@@ -308,14 +303,11 @@ function removeOperation(key){
 function editRecommendations(){
   const cards=profile.recommendations.map(item=>{
     const rows=container("prefs-stack");
-    const inheritedLabel=()=> "Как у набора ("+recommendationAudiences[item.audience]+")";
     function renderRows(){
       rows.replaceChildren(...item.items.map((entry,i)=>{
         const label="Строка "+(i+1);
         return container("recrow case-rec",
           field(label,entry.text,value=>{entry.text=value;saveProfile();},"textarea"),
-          selectField("Экземпляр строки "+(i+1),entry.audience,[["",inheritedLabel()],...recommendationAudienceOptions],
-            value=>{entry.audience=value;saveProfile();}),
           action("Убрать строку",()=>{
             item.items.splice(i,1);
             saveProfile();
@@ -335,14 +327,9 @@ function editRecommendations(){
     });
     return panel(item.label||"Новый набор",container("sec-body prefs-stack",
       field("Название",item.label,value=>{item.label=value;saveProfile();}),
-      selectField("Экземпляр набора",item.audience,recommendationAudienceOptions,value=>{
-        item.audience=value;
-        rows.querySelectorAll("select option:first-child").forEach(option=>{option.textContent=inheritedLabel();});
-        saveProfile();
-      }),
       rows,
       action("Добавить строку",()=>{
-        item.items.push({id:uid(),text:"",audience:""});
+        item.items.push({id:uid(),text:""});
         saveProfile();
         renderRows();
         rows.lastElementChild.querySelector("textarea").focus();
@@ -355,7 +342,7 @@ function editRecommendations(){
     ),!item.label);
   });
   return container("prefs-stack",...cards,action("Добавить набор",()=>{
-    profile.recommendations.push({id:uid(),label:"",audience:defaultRecommendationAudience,items:[],ops:[]});
+    profile.recommendations.push({id:uid(),label:"",items:[],ops:[]});
     saveProfile();renderSettings();
   }));
 }

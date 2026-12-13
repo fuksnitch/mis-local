@@ -125,12 +125,12 @@ function prepare(){
     if(op.ext||!$(id).dataset.dirty)return [op];
     return op===group[0]?[{...op,diag:group===first?firstDx:secondDx}]:[];
   });
-  c.diagAll=diagText(orderedSummary);
+  c.diagAll=c.primaryDiagnosis||diagText(orderedSummary);
   c.localAll=[$("local1").dataset.dirty||$("local2").dataset.dirty?firstLocal+" "+secondLocal:localOf(regular),c.ext?.local].filter(Boolean).join(" ").trim()||BLANK;
   const parts=ops.length?protocolParts(c,ops):{intro:"",stages:[],final:""};
   c.protoLines=protocolEditor(parts);
-  c.rec1Lines=recommendationsFor("history").map((value,i)=>(i+1)+". "+value);
-  c.rec2Lines=recommendationsFor("patient").map((value,i)=>(i+1)+". "+value);
+  c.recLines=uniqueRecommendationTexts([c.abxOut,...caseRecommendations.map(item=>item.text)])
+    .map((value,i)=>(i+1)+". "+value);
   c.parts=[{key:"first",who:c.doctors[0],ops:first,diag:firstDx||BLANK,local:firstLocal||BLANK,date:c.dConsult}]
     .concat(c.doc2?[{key:"second",who:c.doc2,ops:second,diag:secondDx||BLANK,local:secondLocal||BLANK,date:c.dConsult2}]:[])
     .concat(c.ext?[{key:"external",who:c.extDoc,ops:ops.filter(o=>o.ext),diag:c.ext.diag||BLANK,local:c.ext.local||BLANK,date:c.dConsult,ext:true}]:[])
@@ -149,7 +149,14 @@ function sanitizedEdit(line){
 }
 $("docs").addEventListener("input",event=>{
   const line=event.target.closest("[data-paragraph]");
-  if(line)documentEdits.set(line.dataset.paragraph,sanitizedEdit(line));
+  if(!line)return;
+  const key=line.dataset.paragraph, content=sanitizedEdit(line);
+  documentEdits.set(key,content);
+  if(line.closest("[data-edit-scope]")){
+    $("docs").querySelectorAll("[data-edit-scope] [data-paragraph]").forEach(other=>{
+      if(other!==line&&other.dataset.paragraph===key)other.innerHTML=content;
+    });
+  }
 });
 $("docs").addEventListener("paste",event=>{
   if(!event.target.closest("[data-paragraph]"))return;
@@ -176,7 +183,7 @@ function showParts(parts){
       const label=line.dataset.editKey||line.querySelector(":scope > b")?.textContent||"";
       const n=(used.get(label)||0)+1;
       used.set(label,n);
-      const key=sheet.dataset.page+"|"+(label?label+"|"+n:"p"+(++unnamed));
+      const key=(sheet.dataset.editScope||sheet.dataset.page)+"|"+(label?label+"|"+n:"p"+(++unnamed));
       line.dataset.paragraph=key;
       line.contentEditable="true";
       if(documentEdits.has(key))line.innerHTML=documentEdits.get(key);
@@ -186,31 +193,16 @@ function showParts(parts){
   setStatus(parts.length+" "+plural(parts.length,"документ","документа","документов")+" · текст можно править на листе");
 }
 
-const recommendationTextKey=text=>text.trim().replace(/\s+/g," ").toLocaleLowerCase("ru");
-function recommendationsFor(audience){
-  const values=caseRecommendations.filter(item=>[audience,"both"].includes(item.audience))
-    .map(item=>item.text.trim()).filter(Boolean);
-  const seen=new Set();
-  return values.filter(text=>{
-    const key=recommendationTextKey(text);
-    if(seen.has(key))return false;
-    seen.add(key);
-    return true;
-  });
+function uniqueRecommendationTexts(texts){
+  return [...new Set(texts.map(text=>text.trim()).filter(Boolean))];
 }
-function addCaseRecommendation(text){
-  caseRecommendations.push({text,audience:defaultRecommendationAudience});
-  renderRecommendations();
-  schedule();
+function addCaseRecommendation(text,source){
+  if(!text||caseRecommendations.some(item=>item.text.trim()===text||(source&&item.source===source)))return;
+  caseRecommendations.push({text,source});
 }
 function addRecommendationSet(set){
   for(const entry of set.items){
-    const text=entry.text.trim();
-    if(!text)continue;
-    const audience=entry.audience||set.audience, source=set.id+":"+entry.id;
-    if(caseRecommendations.some(item=>item.source===source||
-      (item.audience===audience&&recommendationTextKey(item.text)===recommendationTextKey(text))))continue;
-    caseRecommendations.push({text,audience,source});
+    addCaseRecommendation(entry.text.trim(),set.id+":"+entry.id);
   }
   renderRecommendations();
   schedule();
@@ -218,11 +210,15 @@ function addRecommendationSet(set){
 function renderRecommendations(){
   const visible=profile.recommendations.filter(item=>!item.ops.length||item.ops.some(id=>operationQueue.includes(id)));
   $("recSug").replaceChildren(...visible.map(item=>action(item.label,()=>addRecommendationSet(item),"qchip")));
+  const options=uniqueRecommendationTexts(profile.recommendations.flatMap(set=>set.items.map(item=>oneLine(item.text))));
+  $("rec-options").replaceChildren(...options.map(text=>{
+    const option=element("option");
+    option.value=text;
+    return option;
+  }));
   $("recList").replaceChildren(...caseRecommendations.map((item,i)=>{
     const text=field("Назначение "+(i+1),item.text,value=>{item.text=value;schedule();},"textarea");
-    const audience=selectField("Экземпляр "+(i+1),item.audience,recommendationAudienceOptions,
-      value=>{item.audience=value;schedule();});
-    return container("recrow case-rec",text,audience,action("Убрать",()=>{
+    return container("recrow case-rec",text,action("Убрать",()=>{
       caseRecommendations.splice(i,1);
       renderRecommendations();
       schedule();
@@ -234,5 +230,7 @@ $("recAdd").addEventListener("click",()=>{
   if(!text)return;
   $("recNew").value="";
   addCaseRecommendation(text);
+  renderRecommendations();
+  schedule();
 });
 $("recNew").addEventListener("keydown",event=>{if(event.key==="Enter")$("recAdd").click();});

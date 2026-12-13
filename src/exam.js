@@ -119,13 +119,13 @@ function buildExamDoc(c,ops,ex,i,prev){
   h+=PB()+BL('ЛОКАЛЬНЫЙ СТАТУС:',esc(exLocal(c,ex)));
   const done=noshow?[]:exOrdered(ex,"done").map(x=>x.t).concat(ex.cus.done);
   if(done.length)h+=BL('Выполнено:',esc(done.join(", ")+"."));
-  h+=PB()+BL('Диагноз:',esc(c.diagAll))+BL('Осложнения основного:',esc(exDx(c,ex)))
+  h+=PB()+BL('Основное заболевание:',esc(c.diagAll))+BL('Осложнения основного:',esc(exDx(c,ex)))
     +BL('Сопутствующий диагноз:',esc(c.concom))
     +BL('Обоснование предварительного диагноза (диагноза при поступлении):',noshow?'диагноз поставлен на основании данных предыдущих обследований и медицинской документации':T.justify);
   h+=PB();
   if(noshow)h+=BL('Заключение:',esc(exConcl(c,ex)));
   else{const r=exRec(c,ex);h+=P('<b>Рекомендовано:</b>');r.forEach(t=>h+=P('- '+esc(t)));if(!r.length)h+=P(BLANK);}
-  h+=signBlock(c,false,who);
+  h+=signBlock(c,who);
   return docShell("Осмотр "+fmtShort(D)+(noshow?" (неявка)":""),h,"exam-"+ex.id);
 }
 function chipBtn(ex,f,ch,ctx){

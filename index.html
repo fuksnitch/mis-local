@@ -366,19 +366,32 @@
 /* Personal settings and the operation queue use the original form controls. */
 #personal-dialog { width:min(700px,calc(100vw - 24px)); max-height:88dvh; border:1px solid var(--line2); border-radius:var(--r); color:var(--ink); }
 #personal-dialog::backdrop { background:#18212b88; }
-.prefs-title,.prefs-line { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+.prefs-title,.prefs-line { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
 .prefs-title { justify-content:space-between; margin-bottom:10px; }
 .prefs-title h2 { margin:0; font-size:18px; }
-.prefs-stack { display:grid; gap:8px; margin-top:10px; }
+.prefs-stack { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; margin-top:10px; }
 .prefs-stack > .sec { margin-bottom:0; }
-.prefs-line .fld { flex:1 1 160px; }
-.pref-field > span { display:block; margin-bottom:4px; color:var(--ink2); font-weight:600; }
+.prefs-line .fld { flex:1 1 180px; margin:0; }
+.prefs-actions { display:flex; flex-wrap:wrap; gap:6px; }
+.prefs-actions button { margin:0; }
+.pref-field > span { display:block; margin-bottom:6px; color:var(--ink); font-size:12px; font-weight:650; }
+#personal-dialog .themes {
+  justify-content:flex-start; gap:14px 22px; flex-wrap:wrap; padding:10px 0; margin:0 0 12px;
+  border-bottom:1px solid var(--line); color:var(--ink); font-size:13px; font-weight:650;
+}
+.theme-swatches { display:flex; flex-wrap:wrap; gap:12px; }
+.theme-swatches .sw { width:24px; height:24px; }
+.theme-swatches .sw:focus-visible { outline:2px solid var(--ink); outline-offset:4px; }
 .clinic-logo { max-width:120px; max-height:72px; vertical-align:middle; }
 .selchip button:disabled { opacity:.35; cursor:default; }
 .selchip .t { min-width:0; white-space:normal; overflow-wrap:anywhere; }
 .docbody > p[contenteditable]:focus { outline:1px solid var(--accent); }
-.case-rec { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:5px; align-items:end; }
-.case-rec label:first-child { grid-column:1/-1; }
+.reclist { gap:8px; margin-top:8px; }
+.case-rec { flex-wrap:wrap; gap:8px 12px; align-items:flex-end; padding:10px; cursor:default; }
+.case-rec .fld { flex:1 1 190px; margin:0; }
+.case-rec .ghost { flex:none; margin:0; }
+.recadd { grid-template-columns:minmax(0,1fr) auto; gap:8px; }
+.abx-fields { margin-bottom:12px; }
 #protocol-fields textarea { width:100%; }
 @media (max-width:900px) {
   #main, #docs, #toolbar { min-width:0; }
@@ -388,6 +401,11 @@
   #docxBtn .lbl-t { display:inline; }
   .sheet .docbody, .op-name, .hint { overflow-wrap:anywhere; }
   .row3, .row2, .pat-row { grid-template-columns:repeat(auto-fit,minmax(min(110px,100%),1fr)); }
+}
+@media (max-width:420px) {
+  .prefs-line .fld,.case-rec .fld { flex-basis:100%; }
+  .recadd { grid-template-columns:minmax(0,1fr); justify-items:start; }
+  .recadd input { width:100%; }
 }
 </style>
 </head>
@@ -613,6 +631,17 @@
       <summary><span class="step">6</span><span class="sec-title">Назначения</span><span class="sec-meta" id="mRec"></span>
         <svg class="i chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></summary>
       <div class="sec-body" id="recBox">
+        <div class="abx-fields">
+          <div class="fld">
+            <label for="abx">Антибиотик в стационаре</label>
+            <input type="text" id="abx" list="rec-options" autocomplete="off">
+          </div>
+          <div class="fld">
+            <label for="abxOut">Антибиотик при выписке</label>
+            <input type="text" id="abxOut" list="rec-options" autocomplete="off">
+          </div>
+          <datalist id="rec-options"></datalist>
+        </div>
         <div id="recSug" class="quick"></div>
         <div id="recList" class="reclist"></div>
         <div class="recadd">
@@ -707,13 +736,15 @@
     <span class="foot-note">обновляется автоматически</span>
     <button class="ghost icon-only" id="settingsBtn" title="Настройки"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
     <div id="settingsPop" hidden>
-      <div class="themes" role="radiogroup" aria-label="Цветовая тема">
-        <span>Цвет</span>
-        <button class="sw" data-t="teal" style="--c:#0f766e" title="Бирюза"></button>
-        <button class="sw" data-t="ocean" style="--c:#0369a1" title="Океан"></button>
-        <button class="sw" data-t="indigo" style="--c:#4f46e5" title="Индиго"></button>
-        <button class="sw" data-t="plum" style="--c:#9d3b6f" title="Слива"></button>
-        <button class="sw" data-t="graphite" style="--c:#334155" title="Графит"></button>
+      <div class="themes">
+        <span id="theme-label">Цвет</span>
+        <div class="theme-swatches" role="group" aria-labelledby="theme-label">
+          <button type="button" class="sw" data-t="teal" style="--c:#0f766e" title="Бирюза"></button>
+          <button type="button" class="sw" data-t="ocean" style="--c:#0369a1" title="Океан"></button>
+          <button type="button" class="sw" data-t="indigo" style="--c:#4f46e5" title="Индиго"></button>
+          <button type="button" class="sw" data-t="plum" style="--c:#9d3b6f" title="Слива"></button>
+          <button type="button" class="sw" data-t="graphite" style="--c:#334155" title="Графит"></button>
+        </div>
       </div>
     </div>
   </div>
@@ -3372,144 +3403,6 @@ const EX_PRESET = {
     "next": 0
   }
 };
-const START_RECOMMENDATIONS = [
-  {
-    "id": "korn",
-    "label": "Корнерегель",
-    "items": [
-      "Корнерегель, глазной гель, на нижнюю конъюнктиву, 1 р/д на ночь - 7 дней;"
-    ],
-    "ops": []
-  },
-  {
-    "id": "dexpant",
-    "label": "Декспантенол, глазной гель",
-    "items": [
-      "Декспантенол 5%, глазной гель, на обл. нижней конъюнктивы 1 р/д на ночь - 7 дней;"
-    ],
-    "ops": []
-  },
-  {
-    "id": "lymph",
-    "label": "Лимфомиозот",
-    "items": [
-      "Лимфомиозот, раствор для приема внутрь, по 20 капель в ½ стакана воды, 3 раза в день перед едой - 10-14 дней;"
-    ],
-    "ops": []
-  },
-  {
-    "id": "dexa",
-    "label": "Дексаметазон 8 мг",
-    "items": [
-      "Дексаметазон 8 мг, уколы или таблетки: в уколах 2 амп. внутримышечно без разведения 1 р/д утром; или в таблетках - по 8 таб. утром и 8 таб. в обед - 3-5 дней;"
-    ],
-    "ops": []
-  },
-  {
-    "id": "omep",
-    "label": "Омепразол (защита желудка)",
-    "items": [
-      "Омепразол (или Пантопразол) 20 мг по 1 капсуле утром натощак (за 30 мин до еды) - на весь период приема Кетанова и Дексаметазона (защита желудка);"
-    ],
-    "ops": []
-  },
-  {
-    "id": "detra",
-    "label": "Детралекс",
-    "items": [
-      "Детралекс 1000 мг, таблетки, курс 1 месяц: первые 2 недели - 2 таблетки в день, вторые 2 недели - 1 таблетка в день;"
-    ],
-    "ops": []
-  },
-  {
-    "id": "miramNose",
-    "label": "Мирамистин в нос",
-    "items": [
-      "Мирамистин, раствор для наружного и местного применения, по 2 впрыска в каждую половину носа 2 раза в день - 10-14 дней;"
-    ],
-    "ops": []
-  },
-  {
-    "id": "bepNose",
-    "label": "Бепантен, мазь в нос",
-    "items": [
-      "Бепантен, мазь, в нос 2 раза в день - 14 дней;"
-    ],
-    "ops": []
-  },
-  {
-    "id": "nasonex",
-    "label": "Назонекс",
-    "items": [
-      "Назонекс, спрей назальный, по 2 впрыска в каждую половину носа 2 р/д - 14 дней;"
-    ],
-    "ops": []
-  },
-  {
-    "id": "cold",
-    "label": "Холод местно",
-    "items": [
-      "Холод местно 10 минут каждый час (кроме ночного времени) в проекции области операции - первые 2 дня;"
-    ],
-    "ops": []
-  },
-  {
-    "id": "linex",
-    "label": "Линекс-Форте (с антибиотиком)",
-    "items": [
-      "Линекс-Форте, капсулы, по 2 капс. 3 р/д - 7 дней;"
-    ],
-    "ops": []
-  },
-  {
-    "id": "diet",
-    "label": "Щадящая диета",
-    "items": [
-      "Диета с ограничением горячей пищи, исключить твердые, острые, большие куски пищи - 2 недели;"
-    ],
-    "ops": []
-  },
-  {
-    "id": "mouth",
-    "label": "Гигиена полости рта",
-    "items": [
-      "Гигиена полости рта, аккуратная чистка зубов в проекции оперированной области;"
-    ],
-    "ops": []
-  },
-  {
-    "id": "lpg",
-    "label": "LPG-массаж через 3 недели",
-    "items": [
-      "LPG-массаж 10 сеансов - не раньше, чем через 3 недели после операции;"
-    ],
-    "ops": []
-  },
-  {
-    "id": "sun",
-    "label": "Солнцезащитный крем - 3 мес.",
-    "items": [
-      "Избегать пребывания на солнце, использовать солнцезащитный крем и солнцезащитные очки - 3 месяца;"
-    ],
-    "ops": []
-  },
-  {
-    "id": "alco",
-    "label": "Без алкоголя и курения - 7 дней",
-    "items": [
-      "Исключить употребление спиртного, курение - 7 дней;"
-    ],
-    "ops": []
-  },
-  {
-    "id": "sutures",
-    "label": "Явка на снятие швов (дата)",
-    "items": [
-      "Явка на снятие швов - ________ по предварительной записи;"
-    ],
-    "ops": []
-  }
-];
 const LIPO_ZONE_BY_ID = Object.fromEntries(LIPO_ZONES.flatMap(([,zones])=>zones.map(z=>[z.id,z])));
 const EX_CHIP = Object.fromEntries(EX_CHIPS.map(chip=>[chip.id,chip]));
 const VARIANTS = Object.fromEntries(["temporal","smas","platysma","blef_up","blef_trans","lipofill_eye","rhino","rhino_rib","aug","mentoplasty","co2","impl_removal","gynecomastia","abdomino","otoplasty","lipofill_face","teeth","sarpe","lipofill_glut","earlobe","scar"].map(key=>[key,{}]));
@@ -3676,25 +3569,20 @@ const shorten=value=>typeof value==="string"?value:"";
 const list=value=>Array.isArray(value)?value:[];
 const idValid=id=>/^[a-z][a-z0-9_]{0,70}$/.test(id)&&!["external","constructor","prototype"].includes(id);
 const uid=()=>"u"+Array.from(crypto.getRandomValues(new Uint32Array(3)),n=>n.toString(16)).join("");
-const defaultRecommendationAudience="history";
-const recommendationAudiences={history:"В историю",patient:"Пациенту",both:"В оба"};
-const recommendationAudienceOptions=Object.entries(recommendationAudiences);
 function readRecommendation(set){
   return {
     id:typeof set.id==="string"&&idValid(set.id)?set.id:uid(),
     label:shorten(set.label),
-    audience:Object.hasOwn(recommendationAudiences,set.audience)?set.audience:defaultRecommendationAudience,
     items:list(set.items).map(item=>({
       id:typeof item?.id==="string"&&idValid(item.id)?item.id:uid(),
-      text:typeof item==="string"?item:shorten(item?.text),
-      audience:Object.hasOwn(recommendationAudiences,item?.audience)?item.audience:""
+      text:typeof item==="string"?item:shorten(item?.text)
     })),
     ops:list(set.ops)
   };
 }
 function defaultProfile(){
   return {header:{lines:[],logo:""},staff:[],groups:[...START_GROUPS],
-    operations:structuredClone(START_OPS),recommendations:START_RECOMMENDATIONS.map(readRecommendation)};
+    operations:structuredClone(START_OPS),recommendations:[]};
 }
 function readProfile(input){
   const header=input?.header||{};
@@ -3882,8 +3770,8 @@ function editHeader(){
     };
     const up=action("↑",()=>move(-1)), down=action("↓",()=>move(1));
     up.disabled=i===0;down.disabled=i===h.lines.length-1;
-    return container("prefs-line",field("Строка "+(i+1),line,value=>{h.lines[i]=value;update();}),up,down,
-      action("Убрать",()=>{h.lines.splice(i,1);update();renderSettings();}));
+    return container("prefs-line",field("Строка "+(i+1),line,value=>{h.lines[i]=value;update();}),
+      container("prefs-actions",up,down,action("Убрать",()=>{h.lines.splice(i,1);update();renderSettings();})));
   });
   const paste=field("Вставить шапку из Word","",()=>{},"textarea");
   const logo=element("img","","clinic-logo");
@@ -3973,14 +3861,11 @@ function removeOperation(key){
 function editRecommendations(){
   const cards=profile.recommendations.map(item=>{
     const rows=container("prefs-stack");
-    const inheritedLabel=()=> "Как у набора ("+recommendationAudiences[item.audience]+")";
     function renderRows(){
       rows.replaceChildren(...item.items.map((entry,i)=>{
         const label="Строка "+(i+1);
         return container("recrow case-rec",
           field(label,entry.text,value=>{entry.text=value;saveProfile();},"textarea"),
-          selectField("Экземпляр строки "+(i+1),entry.audience,[["",inheritedLabel()],...recommendationAudienceOptions],
-            value=>{entry.audience=value;saveProfile();}),
           action("Убрать строку",()=>{
             item.items.splice(i,1);
             saveProfile();
@@ -4000,14 +3885,9 @@ function editRecommendations(){
     });
     return panel(item.label||"Новый набор",container("sec-body prefs-stack",
       field("Название",item.label,value=>{item.label=value;saveProfile();}),
-      selectField("Экземпляр набора",item.audience,recommendationAudienceOptions,value=>{
-        item.audience=value;
-        rows.querySelectorAll("select option:first-child").forEach(option=>{option.textContent=inheritedLabel();});
-        saveProfile();
-      }),
       rows,
       action("Добавить строку",()=>{
-        item.items.push({id:uid(),text:"",audience:""});
+        item.items.push({id:uid(),text:""});
         saveProfile();
         renderRows();
         rows.lastElementChild.querySelector("textarea").focus();
@@ -4020,7 +3900,7 @@ function editRecommendations(){
     ),!item.label);
   });
   return container("prefs-stack",...cards,action("Добавить набор",()=>{
-    profile.recommendations.push({id:uid(),label:"",audience:defaultRecommendationAudience,items:[],ops:[]});
+    profile.recommendations.push({id:uid(),label:"",items:[],ops:[]});
     saveProfile();renderSettings();
   }));
 }
@@ -4131,10 +4011,10 @@ function docHeader(c,date,who){
        + P('Врач: <b>'+esc(who?who.name:c.doctors.map(d=>d.name).join(", "))+'</b>')
        + PB();
 }
-function signBlock(c,withPhone,who){
+function signBlock(c,who){
   return PB()
        + P('<b>Фамилия, имя, отчество врача, должность, специальность:</b>')
-       + (who?[who]:c.doctors).map(d=>P(esc(d.position)+' '+esc(d.name)+(withPhone&&d.phone?' '+esc(d.phone):'')+' <b>подпись________________________________</b>')).join("");
+       + (who?[who]:c.doctors).map(d=>P(esc(d.position)+' '+esc(d.name)+' <b>подпись________________________________</b>')).join("");
 }
 function specOf(pos,dat){const p=String(pos||"").toLowerCase();
   const L=[[/челюстно-лицев/,"челюстно-лицевому хирургу","челюстно-лицевого хирурга"],[/акушер|гинеколог/,"акушеру-гинекологу","гинеколога"],
@@ -4152,18 +4032,17 @@ function anamLife(c){
        + BL('ВРЕДНЫЕ ПРИВЫЧКИ:',esc(c.habits))
        + BL('НАСЛЕДСТВЕННОСТЬ:',esc(c.heredity));
 }
-function diagBlock(c,ops,heading){
+function diagBlock(c,heading){
   return P('<b>'+heading+'</b>')
-       + BL('Основное заболевание:',esc(c.primaryDiagnosis||BLANK))
-       + (c.diagAll!==BLANK?BL('Диагнозы:',esc(c.diagAll)):'')
+       + BL('Основное заболевание:',esc(c.diagAll))
        + BL('Осложнения основного заболевания:',esc(c.compl))
        + BL('Сопутствующие заболевания:',esc(c.concom))
        + BL('Дополнительные сведения о заболевании:','нет');
 }
 const labsHtml=c=>linesP(c.labs?c.labs.replace(/^\s*(результаты (медицинского )?обследования|проведенные обследования)\s*[:.\-]?\s*/i,''):
   T.labsBlank.replace("{BLOODLAB}",c.blood?"Группа крови - "+BLOOD_TXT[c.blood].group+", Rh-фактор "+BLOOD_TXT[c.blood].rh+".":"Группа крови - ________, Rh-фактор ________."));
-function docShell(tag,bodyHtml,key=tag){
-  return '<div class="sheet" data-page="'+esc(key)+'"><div class="doctag">'+esc(tag)+'</div>'
+function docShell(tag,bodyHtml,key=tag,editScope=""){
+  return '<div class="sheet" data-page="'+esc(key)+'"'+(editScope?' data-edit-scope="'+esc(editScope)+'"':'')+'><div class="doctag">'+esc(tag)+'</div>'
        + '<div class="docbody" style="font-family:\'Times New Roman\',Times,serif;font-size:11pt;line-height:1.15;color:#000">'
        + bodyHtml + '</div></div>';
 }
@@ -4183,7 +4062,7 @@ function buildConsult(c,part){
   h+=BL('Обоснование предварительного диагноза (диагноза при поступлении):',T.justify);
   h+=BL('Обоснование оказания медицинской помощи в стационарных условиях, в условиях дневного стационара:',T.inpatient);
   h+=BL('План лечения:','проведение планового хирургического вмешательства '+esc(c.A.plan)+' - '+esc(opNames(ops))+'.');
-  h+=signBlock(c,false,who);
+  h+=signBlock(c,who);
   return docShell("Первичный приём (консультация)"+(c.doctors.length>1?" - "+who.name:""),h,"consult-"+part.key);
 }
 
@@ -4204,13 +4083,13 @@ function buildPrimary(c,ops){
   T.physLong.replace("{HR}",c.vit.adm.HR||BLANK).replace("{BP}",c.vit.adm.BP||BLANK).replace("{T}",c.vit.adm.T||BLANK).replace("{H}",c.height||"___").replace("{W}",c.weight||"___")
     .split("\n").forEach(line=>h+=P(esc(line)));
   h+=BL('ЛОКАЛЬНЫЙ СТАТУС:',esc(c.localAll));
-  h+=diagBlock(c,ops,'ПРЕДВАРИТЕЛЬНЫЙ ДИАГНОЗ (ДИАГНОЗ ПРИ ПОСТУПЛЕНИИ):');
+  h+=diagBlock(c,'ПРЕДВАРИТЕЛЬНЫЙ ДИАГНОЗ (ДИАГНОЗ ПРИ ПОСТУПЛЕНИИ):');
   h+=BL('Обоснование предварительного диагноза (диагноза при поступлении):',T.justify);
   h+=BL('Обоснование оказания медицинской помощи в стационарных условиях, в условиях дневного стационара:',T.inpatient);
   h+=BL('Выполнены медицинские вмешательства:',T.doneInterv);
   h+=BL('План обследования:','консультация врача - терапевта, врача - анестезиолога');
   h+=BL('План лечения:','проведение планового хирургического вмешательства '+esc(c.A.plan)+' - '+esc(opNames(ops)));
-  h+=BL('Назначения:','эластичное компрессионное бинтование нижних конечностей с целью профилактики тромбоэмболических осложнений');
+  h+=BL('Назначения:',BLANK);
   h+=signBlock(c);
   return docShell("Первичный осмотр",h);
 }
@@ -4221,7 +4100,7 @@ function buildPreop(c,ops){
   h+=PC('<b>ПРЕДОПЕРАЦИОННЫЙ ЭПИКРИЗ</b>');
   h+=PC(fmtDate(D)+' время: '+hmToText(c.tPreop));
   h+=PB();
-  h+=diagBlock(c,ops,'ДИАГНОЗ:');
+  h+=diagBlock(c,'ДИАГНОЗ:');
   h+=BL('Особенности анамнеза:','аллергические реакции на лекарственные препараты, пищевая аллергия или иные виды непереносимости в анамнезе, с указанием типа и вида аллергической реакции - '+esc(c.allergy));
   h+=BL('Постоянный прием лекарственных препаратов:',esc(c.therapy));
   h+=BL('Наличие имплантированных медицинских изделий:',esc(c.implHist));
@@ -4229,7 +4108,7 @@ function buildPreop(c,ops){
   h+=BL('ЛОКАЛЬНЫЙ СТАТУС:',esc(c.localAll));
   h+=P('<b>РЕЗУЛЬТАТЫ МЕДИЦИНСКОГО ОБСЛЕДОВАНИЯ:</b>');
   h+=labsHtml(c);
-  h+=BL('Дополнительные сведения:','эластичная компрессионная предоперационная терапия нижних конечностей с целью профилактики тромбоэмболических осложнений');
+  h+=BL('Дополнительные сведения:',BLANK);
   h+=BL('Обоснование необходимости проведения оперативного вмешательства (операции), медицинские показания, планируемое оперативное вмешательство (операция), планируемый вид анестезиологического пособия:',
      'на основании жалоб, сбора анамнеза, физикального и инструментального обследований, установленного диагноза планируется проведение планового хирургического вмешательства '+esc(c.A.preop)+' - '+esc(opNames(ops)));
   h+=BL('Сведения о наличии информированного добровольного согласия на оперативное вмешательство (операцию):','оформлено и подписано '+(c.sex==="m"?'пациентом':'пациенткой')+' в письменной форме');
@@ -4249,7 +4128,7 @@ function buildProtocol(c,ops){
   h+=BL('Продолжительность оперативного вмешательства (операции):',c.opStart&&c.opEnd?durationStr(ot.dur):BLANK);
   h+=BL('Наименование оперативного вмешательства (операции):',esc(ucFirst(names)));
   h+=BL('Код согласно номенклатуре медицинских услуг:',esc(opCodes(ops)));
-  h+=diagBlock(c,ops,'ДИАГНОЗ ДО ОПЕРАТИВНОГО ВМЕШАТЕЛЬСТВА (ОПЕРАЦИИ):');
+  h+=diagBlock(c,'ДИАГНОЗ ДО ОПЕРАТИВНОГО ВМЕШАТЕЛЬСТВА (ОПЕРАЦИИ):');
   h+=BL('Премедикация (наименование лекарственных препаратов, лекарственная форма, дозировка, способ введения):',BLANK);
   h+=P(bloodLine(c));
   h+=BL('иные сведения групповой принадлежности крови (при наличии):','нет');
@@ -4262,9 +4141,9 @@ function buildProtocol(c,ops){
   h+=BL('Подсчет операционного материала:','инструменты - верен предоперационному количеству, салфетки - верен предоперационному количеству');
   h+=BL('Кровопотеря во время оперативного вмешательства (операции):',esc(c.bloodLoss));
   h+=BL('Вид анестезиологического пособия:',esc(c.A.type));
-  h+=diagBlock(c,ops,'ДИАГНОЗ ПОСЛЕ ОПЕРАТИВНОГО ВМЕШАТЕЛЬСТВА (ОПЕРАЦИИ):');
+  h+=diagBlock(c,'ДИАГНОЗ ПОСЛЕ ОПЕРАТИВНОГО ВМЕШАТЕЛЬСТВА (ОПЕРАЦИИ):');
   h+=BL('Имплантированные медицинские изделия:',impl?'силиконовые эндопротезы молочных желез '+esc(implText(c)):'нет');
-  h+=BL('Назначения:',BLANK);
+  h+=BL('Назначения:',esc(c.abx||BLANK));
   h+=BL('Операционный материал, взятый для проведения морфологического исследования:','нет');
   h+=BL('Операционный материал направлен:','нет');
   h+=P('<b>ПЕРСОНАЛ, УЧАСТВУЮЩИЙ ПРИ ПРОВЕДЕНИИ ОПЕРАТИВНОГО ВМЕШАТЕЛЬСТВА (ОПЕРАЦИИ) (ФАМИЛИЯ, ИМЯ, ОТЧЕСТВО (ПРИ НАЛИЧИИ), ДОЛЖНОСТЬ, СПЕЦИАЛЬНОСТЬ, ПОДПИСЬ):</b>');
@@ -4306,9 +4185,9 @@ function examBlock(c,ops,date,time,kind){
   h+=P('<b>Физикальное исследование (его изменение):</b>');
   h+=P(esc(physShort(c,ops,morning?"disch":"post",true)));
   h+=BL('Локальный статус (его изменение):',esc(postopLocal(c,ops,morning)));
-  h+=diagBlock(c,ops,'ДИАГНОЗ:');
+  h+=diagBlock(c,'ДИАГНОЗ:');
   h+=BL('Обоснование диагноза (при наличии дополнительных сведений):',T.justify+', проведенных медицинских вмешательств');
-  h+=BL('Назначения:',BLANK);
+  h+=BL('Назначения:',esc(kind!=="final"&&c.abx?c.abx:BLANK));
   h+=BL('Выполнены медицинские вмешательства:',T.examInterv+(morning&&anyDress(ops)?', медицинская перевязка, обработка послеоперационных швов':''));
   h+=BL('План обследования (дополнения к плану):','консультация врача - терапевта, врача - анестезиолога');
   h+=BL('План лечения (дополнения к плану):',kind==="final"||kind==="day"
@@ -4352,46 +4231,33 @@ function dischargeState(c,ops){
        + P(esc(physShort(c,ops,"disch",true)))
        + BL('Локальный статус:',esc(postopLocal(c,ops,c.overnight)));
 }
-function buildDischarge(c,ops,copyNum){
-  const D=c.dop, Dend=addDays(D,c.nights), days=c.nights+1, full=copyNum===1;
+function buildDischarges(c,ops){
+  const D=c.dop, Dend=addDays(D,c.nights), days=c.nights+1;
   const opLine=esc(opNames(ops))+' от '+fmtShort(D)+' г. '+esc(c.A.short);
   let h=docHeader(c,Dend);
   h+=PC('<b>ВЫПИСНОЙ ЭПИКРИЗ</b>');
   h+=PB();
   h+=stayLines(c,D,Dend,days);
-  if(full){
-    h+=BL('Дополнительные сведения о пациенте и госпитализации:','нет');
-    h+=diagBlock(c,ops,'ЗАКЛЮЧИТЕЛЬНЫЙ КЛИНИЧЕСКИЙ ДИАГНОЗ:');
-  }else{
-    h+=PB();
-    h+=BL('ЗАКЛЮЧИТЕЛЬНЫЙ КЛИНИЧЕСКИЙ ДИАГНОЗ:',esc(c.diagAll));
-    if(c.primaryDiagnosis)h+=BL('Основное заболевание:',esc(c.primaryDiagnosis));
-    if(c.concom!=="нет")h+=BL('Сопутствующий:',esc(c.concom));
-  }
+  h+=BL('Дополнительные сведения о пациенте и госпитализации:','нет');
+  h+=diagBlock(c,'ЗАКЛЮЧИТЕЛЬНЫЙ КЛИНИЧЕСКИЙ ДИАГНОЗ:');
   h+=PB();
   h+=admissionState(c,ops);
-  h+=P('<b>'+(full?'ПРОВЕДЕННЫЕ ОБСЛЕДОВАНИЯ, ЛЕЧЕНИЕ, МЕДИЦИНСКАЯ РЕАБИЛИТАЦИЯ:':'РЕЗУЛЬТАТЫ МЕДИЦИНСКОГО ОБСЛЕДОВАНИЯ:')+'</b>');
+  h+=P('<b>ПРОВЕДЕННЫЕ ОБСЛЕДОВАНИЯ, ЛЕЧЕНИЕ, МЕДИЦИНСКАЯ РЕАБИЛИТАЦИЯ:</b>');
   h+=labsHtml(c);
-  if(full){
-    h+=BL('ОСМОТРЫ ВРАЧЕЙ-СПЕЦИАЛИСТОВ, КОНСИЛИУМЫ ВРАЧЕЙ, ВРАЧЕБНЫЕ КОМИССИИ:',T.consults);
-    h+=BL('ПРИМЕНЕНИЕ ЛЕКАРСТВЕННЫХ ПРЕПАРАТОВ (ВКЛЮЧАЯ ХИМИОТЕРАПИЮ, ВАКЦИНАЦИЮ), МЕДИЦИНСКИХ ИЗДЕЛИЙ, ЛЕЧЕБНОГО ПИТАНИЯ:',
-      BLANK);
-    h+=BL('ТРАНСФУЗИИ (ПЕРЕЛИВАНИЯ) ДОНОРСКОЙ КРОВИ И (ИЛИ) ЕЕ КОМПОНЕНТОВ:','не проводились');
-    h+=BL('ОПЕРАТИВНЫЕ ВМЕШАТЕЛЬСТВА (ОПЕРАЦИИ), ВКЛЮЧАЯ СВЕДЕНИЯ ОБ АНЕСТЕЗИОЛОГИЧЕСКОМ ПОСОБИИ:',opLine);
-    h+=BL('МЕДИЦИНСКИЕ ВМЕШАТЕЛЬСТВА:',c.overnight&&anyDress(ops)?'медицинская перевязка, обработка послеоперационных швов':T.examInterv);
-    h+=BL('ДОПОЛНИТЕЛЬНЫЕ СВЕДЕНИЯ:','нет');
-  }else{
-    h+=PB();
-    h+=BL('ОПЕРАТИВНЫЕ ВМЕШАТЕЛЬСТВА (ОПЕРАЦИИ):',opLine);
-  }
+  h+=BL('ОСМОТРЫ ВРАЧЕЙ-СПЕЦИАЛИСТОВ, КОНСИЛИУМЫ ВРАЧЕЙ, ВРАЧЕБНЫЕ КОМИССИИ:',T.consults);
+  h+=BL('ПРИМЕНЕНИЕ ЛЕКАРСТВЕННЫХ ПРЕПАРАТОВ (ВКЛЮЧАЯ ХИМИОТЕРАПИЮ, ВАКЦИНАЦИЮ), МЕДИЦИНСКИХ ИЗДЕЛИЙ, ЛЕЧЕБНОГО ПИТАНИЯ:',BLANK);
+  h+=BL('ТРАНСФУЗИИ (ПЕРЕЛИВАНИЯ) ДОНОРСКОЙ КРОВИ И (ИЛИ) ЕЕ КОМПОНЕНТОВ:','не проводились');
+  h+=BL('ОПЕРАТИВНЫЕ ВМЕШАТЕЛЬСТВА (ОПЕРАЦИИ), ВКЛЮЧАЯ СВЕДЕНИЯ ОБ АНЕСТЕЗИОЛОГИЧЕСКОМ ПОСОБИИ:',opLine);
+  h+=BL('МЕДИЦИНСКИЕ ВМЕШАТЕЛЬСТВА:',c.overnight&&anyDress(ops)?'медицинская перевязка, обработка послеоперационных швов':T.examInterv);
+  h+=BL('ДОПОЛНИТЕЛЬНЫЕ СВЕДЕНИЯ:','нет');
   h+=PB();
   h+=dischargeState(c,ops);
   h+=PB();
-  h+=P('<b>'+(full?'РЕКОМЕНДОВАНО:':'РЕКОМЕНДАЦИИ:')+'</b>');
-  (full?c.rec1Lines:c.rec2Lines).forEach(t=>h+=P(esc(t)));
-  h+=signBlock(c,!full);
+  h+=P('<b>РЕКОМЕНДОВАНО:</b>');
+  c.recLines.forEach(t=>h+=P(esc(t)));
+  h+=signBlock(c);
   h+=PR('<b>'+fmtDate(Dend)+' '+hmToText(c.tDisch)+'</b>');
-  return docShell("Выписной эпикриз - "+(full?"экземпляр 1 (в историю)":"экземпляр 2 (пациенту)"),h);
+  return [1,2].map(copy=>docShell("Выписной эпикриз",h,"discharge-"+copy,"discharge"));
 }
 
 const MONTHS=["января","февраля","марта","апреля","мая","июня","июля","августа","сентября","октября","ноября","декабря"];
@@ -4618,6 +4484,7 @@ function collect(){
     tDisch:$("tDisch").value,
     consult:$("consult").checked, dConsult:$("dConsult").value?new Date($("dConsult").value+"T00:00:00"):null,
     bloodLoss:$("bloodLoss").value, phone:val("phone"),
+    abx:val("abx"), abxOut:val("abxOut"),
     primaryDiagnosis:val("primaryDiagnosis"),
     doctor:val("doctor")||BLANK, position:val("position")||"Врач - пластический хирург",
     doc2:$("doc2On").checked?{name:val("doctor2")||BLANK,position:val("position2")||"Врач - пластический хирург",phone:val("phone2"),assistant:val("assistant2")}:null,
@@ -4736,7 +4603,7 @@ function updateHints(){
   return {c,ops};
 }
 const SHORT_NAMES=[[/^Осмотр (\d\d\.\d\d)\.\d\d( \(неявка\))?/,"Осмотр · $1$2"],[/^Первичный приём.* - (\S+).*/,"Приём · $1"],[/^Первичный приём/,"Приём"],[/^Первичный осмотр/,"Первичный осмотр"],[/^Предоперац/,"Предоперационный"],[/^Протокол/,"Протокол"],
-  [/вечер/,"Осмотр · вечер"],[/утро (\d\d\.\d\d)/,"Осмотр · $1"],[/^Осмотр/,"Осмотр"],[/экземпляр 1/,"Выписка · история"],[/экземпляр 2/,"Выписка · пациенту"]];
+  [/вечер/,"Осмотр · вечер"],[/утро (\d\d\.\d\d)/,"Осмотр · $1"],[/^Осмотр/,"Осмотр"],[/^Выписной эпикриз/,"Выписка"]];
 const shortName=t=>{const m=SHORT_NAMES.find(([re])=>re.test(t));return m?t.match(m[0])[0].replace(m[0],m[1]):t;};
 let spy=null;
 function buildNav(){
@@ -4763,13 +4630,13 @@ function generate(){
   if(mode==="exam")return showParts(exams.map((ex,i)=>buildExamDoc(c,ops,ex,i,exams[i-1])));
   if(!ops.length)return showParts([]);
   showParts((c.consult?buildConsults(c):[]).concat([buildPrimary(c,ops),buildPreop(c,ops),buildProtocol(c,ops)],
-    buildExams(c,ops),[buildDischarge(c,ops,1),buildDischarge(c,ops,2)]));
+    buildExams(c,ops),buildDischarges(c,ops)));
 }
 function schedule(){ generate(); }
 const INPUT_IDS=["fio","card","dob","dop","sex","blood","height","weight","allergy","habits","past","therapy","heredity","implHist","concom","compl","anamnesis","labs",
  "anest","overnight","nights","implBrand","implVol","implRef","implSnR","implSnL","lipoInf","lipoAsp","chronic","hrAdm","bpAdm","tAdm","hrPost","bpPost","tPost","hrDis","bpDis","tDis",
  "tOpStart","tOpEnd","tPrimary","tPreop","tEve","tMor","tDay","tDisch","consult","dConsult",
- "bloodLoss","phone","primaryDiagnosis","doctor","assistant","position","nurse","anesth","anesNurse",
+ "bloodLoss","phone","abx","abxOut","primaryDiagnosis","doctor","assistant","position","nurse","anesth","anesNurse",
  "doctor2","position2","phone2","assistant2","dConsult2",
  "extName","extPos","extPhone","extOp","extCode","extDur","extAsst","extDiag","extComplaint","extLocal","extProto"];
 INPUT_IDS.forEach(id=>{$(id).addEventListener("input",schedule);$(id).addEventListener("change",schedule);});
@@ -4795,6 +4662,7 @@ $("clearLabs").addEventListener("click",()=>{$("labs").value="";schedule();$("la
 
 const PATIENT_DEFAULTS={fio:"",card:"",dob:"",height:"",weight:"",anamnesis:"",labs:"",tOpEnd:"",
   extName:"",extPos:"",extPhone:"",extOp:"",extCode:"",extDur:"60",extAsst:"",extDiag:"",extComplaint:"",extLocal:"",extProto:"",primaryDiagnosis:"",
+  abx:"",abxOut:"",
   implVol:"",implRef:"",implSnR:"",implSnL:"",lipoInf:"",lipoAsp:"",dConsult:"",
   blood:"",sex:"auto",allergy:"отрицает",habits:"отрицает",past:"простудные, детские инфекции",therapy:"отрицает",
   heredity:"не отягощена",implHist:"отрицает",concom:"нет",compl:"нет",bloodLoss:"минимальная",chronic:"отрицает",
@@ -4827,7 +4695,11 @@ document.addEventListener("keydown",e=>{
 const THEME_KEY="mis-local.legacy.theme";
 function applyTheme(t){
   document.documentElement.dataset.theme=t;
-  document.querySelectorAll(".sw").forEach(s=>s.classList.toggle("on",s.dataset.t===t));
+  document.querySelectorAll(".sw").forEach(s=>{
+    const selected=s.dataset.t===t;
+    s.classList.toggle("on",selected);
+    s.setAttribute("aria-pressed",String(selected));
+  });
 }
 document.querySelectorAll(".sw").forEach(s=>s.addEventListener("click",()=>{
   applyTheme(s.dataset.t);try{localStorage.setItem(THEME_KEY,s.dataset.t);}catch(e){}
@@ -4984,13 +4856,13 @@ function buildExamDoc(c,ops,ex,i,prev){
   h+=PB()+BL('ЛОКАЛЬНЫЙ СТАТУС:',esc(exLocal(c,ex)));
   const done=noshow?[]:exOrdered(ex,"done").map(x=>x.t).concat(ex.cus.done);
   if(done.length)h+=BL('Выполнено:',esc(done.join(", ")+"."));
-  h+=PB()+BL('Диагноз:',esc(c.diagAll))+BL('Осложнения основного:',esc(exDx(c,ex)))
+  h+=PB()+BL('Основное заболевание:',esc(c.diagAll))+BL('Осложнения основного:',esc(exDx(c,ex)))
     +BL('Сопутствующий диагноз:',esc(c.concom))
     +BL('Обоснование предварительного диагноза (диагноза при поступлении):',noshow?'диагноз поставлен на основании данных предыдущих обследований и медицинской документации':T.justify);
   h+=PB();
   if(noshow)h+=BL('Заключение:',esc(exConcl(c,ex)));
   else{const r=exRec(c,ex);h+=P('<b>Рекомендовано:</b>');r.forEach(t=>h+=P('- '+esc(t)));if(!r.length)h+=P(BLANK);}
-  h+=signBlock(c,false,who);
+  h+=signBlock(c,who);
   return docShell("Осмотр "+fmtShort(D)+(noshow?" (неявка)":""),h,"exam-"+ex.id);
 }
 function chipBtn(ex,f,ch,ctx){
@@ -5442,12 +5314,12 @@ function prepare(){
     if(op.ext||!$(id).dataset.dirty)return [op];
     return op===group[0]?[{...op,diag:group===first?firstDx:secondDx}]:[];
   });
-  c.diagAll=diagText(orderedSummary);
+  c.diagAll=c.primaryDiagnosis||diagText(orderedSummary);
   c.localAll=[$("local1").dataset.dirty||$("local2").dataset.dirty?firstLocal+" "+secondLocal:localOf(regular),c.ext?.local].filter(Boolean).join(" ").trim()||BLANK;
   const parts=ops.length?protocolParts(c,ops):{intro:"",stages:[],final:""};
   c.protoLines=protocolEditor(parts);
-  c.rec1Lines=recommendationsFor("history").map((value,i)=>(i+1)+". "+value);
-  c.rec2Lines=recommendationsFor("patient").map((value,i)=>(i+1)+". "+value);
+  c.recLines=uniqueRecommendationTexts([c.abxOut,...caseRecommendations.map(item=>item.text)])
+    .map((value,i)=>(i+1)+". "+value);
   c.parts=[{key:"first",who:c.doctors[0],ops:first,diag:firstDx||BLANK,local:firstLocal||BLANK,date:c.dConsult}]
     .concat(c.doc2?[{key:"second",who:c.doc2,ops:second,diag:secondDx||BLANK,local:secondLocal||BLANK,date:c.dConsult2}]:[])
     .concat(c.ext?[{key:"external",who:c.extDoc,ops:ops.filter(o=>o.ext),diag:c.ext.diag||BLANK,local:c.ext.local||BLANK,date:c.dConsult,ext:true}]:[])
@@ -5466,7 +5338,14 @@ function sanitizedEdit(line){
 }
 $("docs").addEventListener("input",event=>{
   const line=event.target.closest("[data-paragraph]");
-  if(line)documentEdits.set(line.dataset.paragraph,sanitizedEdit(line));
+  if(!line)return;
+  const key=line.dataset.paragraph, content=sanitizedEdit(line);
+  documentEdits.set(key,content);
+  if(line.closest("[data-edit-scope]")){
+    $("docs").querySelectorAll("[data-edit-scope] [data-paragraph]").forEach(other=>{
+      if(other!==line&&other.dataset.paragraph===key)other.innerHTML=content;
+    });
+  }
 });
 $("docs").addEventListener("paste",event=>{
   if(!event.target.closest("[data-paragraph]"))return;
@@ -5493,7 +5372,7 @@ function showParts(parts){
       const label=line.dataset.editKey||line.querySelector(":scope > b")?.textContent||"";
       const n=(used.get(label)||0)+1;
       used.set(label,n);
-      const key=sheet.dataset.page+"|"+(label?label+"|"+n:"p"+(++unnamed));
+      const key=(sheet.dataset.editScope||sheet.dataset.page)+"|"+(label?label+"|"+n:"p"+(++unnamed));
       line.dataset.paragraph=key;
       line.contentEditable="true";
       if(documentEdits.has(key))line.innerHTML=documentEdits.get(key);
@@ -5503,31 +5382,16 @@ function showParts(parts){
   setStatus(parts.length+" "+plural(parts.length,"документ","документа","документов")+" · текст можно править на листе");
 }
 
-const recommendationTextKey=text=>text.trim().replace(/\s+/g," ").toLocaleLowerCase("ru");
-function recommendationsFor(audience){
-  const values=caseRecommendations.filter(item=>[audience,"both"].includes(item.audience))
-    .map(item=>item.text.trim()).filter(Boolean);
-  const seen=new Set();
-  return values.filter(text=>{
-    const key=recommendationTextKey(text);
-    if(seen.has(key))return false;
-    seen.add(key);
-    return true;
-  });
+function uniqueRecommendationTexts(texts){
+  return [...new Set(texts.map(text=>text.trim()).filter(Boolean))];
 }
-function addCaseRecommendation(text){
-  caseRecommendations.push({text,audience:defaultRecommendationAudience});
-  renderRecommendations();
-  schedule();
+function addCaseRecommendation(text,source){
+  if(!text||caseRecommendations.some(item=>item.text.trim()===text||(source&&item.source===source)))return;
+  caseRecommendations.push({text,source});
 }
 function addRecommendationSet(set){
   for(const entry of set.items){
-    const text=entry.text.trim();
-    if(!text)continue;
-    const audience=entry.audience||set.audience, source=set.id+":"+entry.id;
-    if(caseRecommendations.some(item=>item.source===source||
-      (item.audience===audience&&recommendationTextKey(item.text)===recommendationTextKey(text))))continue;
-    caseRecommendations.push({text,audience,source});
+    addCaseRecommendation(entry.text.trim(),set.id+":"+entry.id);
   }
   renderRecommendations();
   schedule();
@@ -5535,11 +5399,15 @@ function addRecommendationSet(set){
 function renderRecommendations(){
   const visible=profile.recommendations.filter(item=>!item.ops.length||item.ops.some(id=>operationQueue.includes(id)));
   $("recSug").replaceChildren(...visible.map(item=>action(item.label,()=>addRecommendationSet(item),"qchip")));
+  const options=uniqueRecommendationTexts(profile.recommendations.flatMap(set=>set.items.map(item=>oneLine(item.text))));
+  $("rec-options").replaceChildren(...options.map(text=>{
+    const option=element("option");
+    option.value=text;
+    return option;
+  }));
   $("recList").replaceChildren(...caseRecommendations.map((item,i)=>{
     const text=field("Назначение "+(i+1),item.text,value=>{item.text=value;schedule();},"textarea");
-    const audience=selectField("Экземпляр "+(i+1),item.audience,recommendationAudienceOptions,
-      value=>{item.audience=value;schedule();});
-    return container("recrow case-rec",text,audience,action("Убрать",()=>{
+    return container("recrow case-rec",text,action("Убрать",()=>{
       caseRecommendations.splice(i,1);
       renderRecommendations();
       schedule();
@@ -5551,6 +5419,8 @@ $("recAdd").addEventListener("click",()=>{
   if(!text)return;
   $("recNew").value="";
   addCaseRecommendation(text);
+  renderRecommendations();
+  schedule();
 });
 $("recNew").addEventListener("keydown",event=>{if(event.key==="Enter")$("recAdd").click();});
 

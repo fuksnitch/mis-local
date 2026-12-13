@@ -222,6 +222,7 @@ function collect(){
     tDisch:$("tDisch").value,
     consult:$("consult").checked, dConsult:$("dConsult").value?new Date($("dConsult").value+"T00:00:00"):null,
     bloodLoss:$("bloodLoss").value, phone:val("phone"),
+    abx:val("abx"), abxOut:val("abxOut"),
     primaryDiagnosis:val("primaryDiagnosis"),
     doctor:val("doctor")||BLANK, position:val("position")||"Врач - пластический хирург",
     doc2:$("doc2On").checked?{name:val("doctor2")||BLANK,position:val("position2")||"Врач - пластический хирург",phone:val("phone2"),assistant:val("assistant2")}:null,
@@ -340,7 +341,7 @@ function updateHints(){
   return {c,ops};
 }
 const SHORT_NAMES=[[/^Осмотр (\d\d\.\d\d)\.\d\d( \(неявка\))?/,"Осмотр · $1$2"],[/^Первичный приём.* - (\S+).*/,"Приём · $1"],[/^Первичный приём/,"Приём"],[/^Первичный осмотр/,"Первичный осмотр"],[/^Предоперац/,"Предоперационный"],[/^Протокол/,"Протокол"],
-  [/вечер/,"Осмотр · вечер"],[/утро (\d\d\.\d\d)/,"Осмотр · $1"],[/^Осмотр/,"Осмотр"],[/экземпляр 1/,"Выписка · история"],[/экземпляр 2/,"Выписка · пациенту"]];
+  [/вечер/,"Осмотр · вечер"],[/утро (\d\d\.\d\d)/,"Осмотр · $1"],[/^Осмотр/,"Осмотр"],[/^Выписной эпикриз/,"Выписка"]];
 const shortName=t=>{const m=SHORT_NAMES.find(([re])=>re.test(t));return m?t.match(m[0])[0].replace(m[0],m[1]):t;};
 let spy=null;
 function buildNav(){
@@ -367,13 +368,13 @@ function generate(){
   if(mode==="exam")return showParts(exams.map((ex,i)=>buildExamDoc(c,ops,ex,i,exams[i-1])));
   if(!ops.length)return showParts([]);
   showParts((c.consult?buildConsults(c):[]).concat([buildPrimary(c,ops),buildPreop(c,ops),buildProtocol(c,ops)],
-    buildExams(c,ops),[buildDischarge(c,ops,1),buildDischarge(c,ops,2)]));
+    buildExams(c,ops),buildDischarges(c,ops)));
 }
 function schedule(){ generate(); }
 const INPUT_IDS=["fio","card","dob","dop","sex","blood","height","weight","allergy","habits","past","therapy","heredity","implHist","concom","compl","anamnesis","labs",
  "anest","overnight","nights","implBrand","implVol","implRef","implSnR","implSnL","lipoInf","lipoAsp","chronic","hrAdm","bpAdm","tAdm","hrPost","bpPost","tPost","hrDis","bpDis","tDis",
  "tOpStart","tOpEnd","tPrimary","tPreop","tEve","tMor","tDay","tDisch","consult","dConsult",
- "bloodLoss","phone","primaryDiagnosis","doctor","assistant","position","nurse","anesth","anesNurse",
+ "bloodLoss","phone","abx","abxOut","primaryDiagnosis","doctor","assistant","position","nurse","anesth","anesNurse",
  "doctor2","position2","phone2","assistant2","dConsult2",
  "extName","extPos","extPhone","extOp","extCode","extDur","extAsst","extDiag","extComplaint","extLocal","extProto"];
 INPUT_IDS.forEach(id=>{$(id).addEventListener("input",schedule);$(id).addEventListener("change",schedule);});
@@ -399,6 +400,7 @@ $("clearLabs").addEventListener("click",()=>{$("labs").value="";schedule();$("la
 
 const PATIENT_DEFAULTS={fio:"",card:"",dob:"",height:"",weight:"",anamnesis:"",labs:"",tOpEnd:"",
   extName:"",extPos:"",extPhone:"",extOp:"",extCode:"",extDur:"60",extAsst:"",extDiag:"",extComplaint:"",extLocal:"",extProto:"",primaryDiagnosis:"",
+  abx:"",abxOut:"",
   implVol:"",implRef:"",implSnR:"",implSnL:"",lipoInf:"",lipoAsp:"",dConsult:"",
   blood:"",sex:"auto",allergy:"отрицает",habits:"отрицает",past:"простудные, детские инфекции",therapy:"отрицает",
   heredity:"не отягощена",implHist:"отрицает",concom:"нет",compl:"нет",bloodLoss:"минимальная",chronic:"отрицает",
@@ -431,7 +433,11 @@ document.addEventListener("keydown",e=>{
 const THEME_KEY="mis-local.legacy.theme";
 function applyTheme(t){
   document.documentElement.dataset.theme=t;
-  document.querySelectorAll(".sw").forEach(s=>s.classList.toggle("on",s.dataset.t===t));
+  document.querySelectorAll(".sw").forEach(s=>{
+    const selected=s.dataset.t===t;
+    s.classList.toggle("on",selected);
+    s.setAttribute("aria-pressed",String(selected));
+  });
 }
 document.querySelectorAll(".sw").forEach(s=>s.addEventListener("click",()=>{
   applyTheme(s.dataset.t);try{localStorage.setItem(THEME_KEY,s.dataset.t);}catch(e){}
