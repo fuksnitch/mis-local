@@ -22,9 +22,107 @@ function readRecommendation(set){
     ops:list(set.ops)
   };
 }
+const starterRecommendationsVersion=1;
+const starterRecommendationRows=[
+  [
+    "korn",
+    "Корнерегель",
+    "Корнерегель, глазной гель, на нижнюю конъюнктиву, 1 р/д на ночь – 7 дней;"
+  ],
+  [
+    "dexpant",
+    "Декспантенол, глазной гель",
+    "Декспантенол 5%, глазной гель, на обл. нижней конъюнктивы 1 р/д на ночь – 7 дней;"
+  ],
+  [
+    "lymph",
+    "Лимфомиозот",
+    "Лимфомиозот, раствор для приема внутрь, по 20 капель в ½ стакана воды, 3 раза в день перед едой – 10-14 дней;"
+  ],
+  [
+    "dexa",
+    "Дексаметазон 8 мг",
+    "Дексаметазон 8 мг, уколы или таблетки: в уколах 2 амп. внутримышечно без разведения 1 р/д утром; или в таблетках – по 8 таб. утром и 8 таб. в обед – 3-5 дней;"
+  ],
+  [
+    "omep",
+    "Омепразол (защита желудка)",
+    "Омепразол (или Пантопразол) 20 мг по 1 капсуле утром натощак (за 30 мин до еды) – на весь период приема Кетанова и Дексаметазона (защита желудка);"
+  ],
+  [
+    "detra",
+    "Детралекс",
+    "Детралекс 1000 мг, таблетки, курс 1 месяц: первые 2 недели – 2 таблетки в день, вторые 2 недели – 1 таблетка в день;"
+  ],
+  [
+    "miramNose",
+    "Мирамистин в нос",
+    "Мирамистин, раствор для наружного и местного применения, по 2 впрыска в каждую половину носа 2 раза в день – 10-14 дней;"
+  ],
+  [
+    "bepNose",
+    "Бепантен, мазь в нос",
+    "Бепантен, мазь, в нос 2 раза в день – 14 дней;"
+  ],
+  [
+    "nasonex",
+    "Назонекс",
+    "Назонекс, спрей назальный, по 2 впрыска в каждую половину носа 2 р/д – 14 дней;"
+  ],
+  [
+    "cold",
+    "Холод местно",
+    "Холод местно 10 минут каждый час (кроме ночного времени) в проекции области операции – первые 2 дня;"
+  ],
+  [
+    "linex",
+    "Линекс-Форте (с антибиотиком)",
+    "Линекс-Форте, капсулы, по 2 капс. 3 р/д – 7 дней;"
+  ],
+  [
+    "diet",
+    "Щадящая диета",
+    "Диета с ограничением горячей пищи, исключить твердые, острые, большие куски пищи – 2 недели;"
+  ],
+  [
+    "mouth",
+    "Гигиена полости рта",
+    "Гигиена полости рта, аккуратная чистка зубов в проекции оперированной области;"
+  ],
+  [
+    "lpg",
+    "LPG-массаж через 3 недели",
+    "LPG-массаж 10 сеансов – не раньше, чем через 3 недели после операции;"
+  ],
+  [
+    "sun",
+    "Солнцезащитный крем – 3 мес.",
+    "Избегать пребывания на солнце, использовать солнцезащитный крем и солнцезащитные очки – 3 месяца;"
+  ],
+  [
+    "alco",
+    "Без алкоголя и курения – 7 дней",
+    "Исключить употребление спиртного, курение – 7 дней;"
+  ],
+  [
+    "sutures",
+    "Явка на снятие швов (дата)",
+    "Явка на снятие швов – ________ по предварительной записи;"
+  ]
+];
+function starterRecommendations(existing=[]){
+  const normalize=text=>text.trim().replace(/\s+/g," ").toLowerCase();
+  const ids=new Set(existing.map(set=>set.id));
+  const texts=new Set(existing.flatMap(set=>set.items.map(item=>normalize(item.text))));
+  return starterRecommendationRows.flatMap(([key,label,text])=>{
+    const id="starter_"+key.toLowerCase();
+    if(ids.has(id)||texts.has(normalize(text)))return [];
+    return [{id,label,items:[{id:id+"_line",text}],ops:[]}];
+  });
+}
 function defaultProfile(){
   return {header:{lines:[],logo:""},staff:[],groups:[...START_GROUPS],
-    operations:structuredClone(START_OPS),recommendations:[]};
+    operations:structuredClone(START_OPS),recommendations:starterRecommendations(),starterRecommendationsVersion};
 }
 function readProfile(input){
   const header=input?.header||{};
@@ -42,10 +140,13 @@ function readProfile(input){
     ...readRecommendation(r),
     ops:list(r.ops).filter(key=>Object.hasOwn(operations,key))
   }));
+  if(input?.starterRecommendationsVersion!==starterRecommendationsVersion){
+    recommendations.push(...starterRecommendations(recommendations));
+  }
   const logo=shorten(header.logo);
   return {header:{...Object.fromEntries(Object.keys(headerFields).map(key=>[key,shorten(header[key])])),
     lines:list(header.lines).map(shorten),logo:logo.length<800000&&/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/.test(logo)?logo:""},
-    groups,operations,staff,recommendations};
+    groups,operations,staff,recommendations,starterRecommendationsVersion};
 }
 let profile;
 try{

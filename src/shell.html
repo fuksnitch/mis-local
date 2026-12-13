@@ -237,18 +237,19 @@
         <div class="abx-fields">
           <div class="fld">
             <label for="abx">Антибиотик в стационаре</label>
-            <input type="text" id="abx" list="rec-options" autocomplete="off">
+            <input type="text" id="abx" autocomplete="off">
           </div>
           <div class="fld">
             <label for="abxOut">Антибиотик при выписке</label>
-            <input type="text" id="abxOut" list="rec-options" autocomplete="off">
+            <input type="text" id="abxOut" autocomplete="off">
           </div>
-          <datalist id="rec-options"></datalist>
         </div>
+        <div class="hint">Заготовки добавляются только по нажатию. Перед добавлением проверьте, подходит ли текст пациенту.</div>
         <div id="recSug" class="quick"></div>
         <div id="recList" class="reclist"></div>
         <div class="recadd">
-          <input type="text" id="recNew" placeholder="Своя строка" autocomplete="off">
+          <input type="text" id="recNew" list="rec-options" placeholder="Своя строка" autocomplete="off">
+          <datalist id="rec-options"></datalist>
           <button type="button" class="ghost" id="recAdd">Добавить</button>
         </div>
       </div>
