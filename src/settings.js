@@ -35,7 +35,8 @@ function cleanProfile(value) {
     profile.operations.push({
       ...propertyStrings(item,['id','group','label','name','code','zone','complaint','local','diagnosis','position','stage','harvest','final']),
       duration:Math.max(0,Math.min(1440,Number(item.duration) || 0)), overnight:item.overnight === true,
-      implants:item.implants === true, prep:item.prep === true, shared:item.shared === 'face-compression' ? item.shared : ''
+      implants:item.implants === true, prep:item.prep === true, harvestPrep:item.harvestPrep === true,
+      shared:item.shared === 'face-compression' ? item.shared : ''
     });
   }
   const setIds = new Set();

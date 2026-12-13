@@ -88,6 +88,7 @@ function resolveOperation(op, c) {
   }
   if (op.id === 'lipo') resolved = lipoVariant(resolved, c);
   const harvest = c.options[op.id]?.omitHarvest ? '' : op.harvest;
+  if (harvest && op.harvestPrep && resolved.stage.includes('{HARVEST}')) resolved.prep = true;
   resolved.stage = locationAndImplants(resolved.stage.replaceAll('{HARVEST}', harvest), c).trim();
   resolved.position = locationAndImplants(resolved.position, c);
   return resolved;

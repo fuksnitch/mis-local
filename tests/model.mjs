@@ -46,6 +46,7 @@ assert.match(row(protocol,'name'),/верхних век.*нижних век.*�
 assert.match(row(protocol,'end'),/01\.03\.2030, 02:00/);
 assert.match(row(protocol,'duration'),/480/);
 assert.equal(row(protocol,'diagnosis').match(/Z41\.1/g).length,1);
+assert.match(row(protocol,'diagnosis'),/^Диагноз до и после оперативного вмешательства: Z41\.1 Кожные избытки/);
 assert.match(row(protocol,'diagnosis'),/верхних век.*нижних век.*лобно-височной.*лица и шеи/i);
 assert.equal(protocol.rows.filter(row => row.key === 'shared-dressing').length,1);
 assert.equal(protocol.rows.filter(row => row.key.startsWith('dressing-')).length,0);
@@ -63,6 +64,18 @@ assert.match(row(docs.find(doc => doc.id === 'protocol'),'name'),/SMAS.*верх
 c.queue = ['smas'];
 const single = model.buildDocuments(c,profile).find(doc => doc.id === 'protocol');
 assert.match(row(single,'dressing-smas'),/Компрессионная асептическая повязка/);
+const preparation = 'Операционное поле трехкратно обработано растворами антисептиков.';
+for (const queue of [['lipofill_eye'], ['blef_up','lipofill_eye','lipofill_face']]) {
+  c.queue = queue;
+  const combined = model.buildDocuments(c,profile).find(doc => doc.id === 'protocol');
+  assert.ok(row(combined,'intro').includes(preparation));
+  assert.equal(combined.rows.flatMap(({text}) => text.match(/трехкратн/g) || []).length,1);
+  assert.match(row(combined,'stage-lipofill_eye'),/тумесцентная инфильтрация/i);
+}
+c.queue = ['lipofill_eye'];
+c.options.lipofill_eye = {omitHarvest:true};
+const withoutHarvest = model.buildDocuments(c,profile).find(doc => doc.id === 'protocol');
+assert.ok(!row(withoutHarvest,'intro').includes(preparation));
 assert.equal(profile.staff.length,0);
 assert.equal(profile.sets.length,0);
 assert.deepEqual(Array.from(profile.header.lines),[]);
