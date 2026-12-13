@@ -126,7 +126,7 @@
   #anamFields.dim .fld.keep{opacity:1;}
 
   .other-in{margin-top:6px;}
-  .p-head .sub{white-space:nowrap;font-size:11px;line-height:1.45;}
+  .p-head .sub{overflow-wrap:anywhere;font-size:11px;line-height:1.45;}
   .p-head .sub a{color:var(--accent);text-decoration:none;}
   .p-head .sub a:hover{text-decoration:underline;}
   .pat-row{grid-template-columns:1fr 1.35fr .8fr;}
