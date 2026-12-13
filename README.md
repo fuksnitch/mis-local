@@ -13,3 +13,5 @@ python tests/browser.py
 ```
 
 Сборка требует Node.js 20+. Для браузерного теста нужны Python, Playwright и Chromium. Путь к установленному Chromium можно передать через `--chromium`.
+
+<!-- rebuild GitHub Pages -->
