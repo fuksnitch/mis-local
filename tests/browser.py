@@ -1,216 +1,261 @@
-"""Browser acceptance using test-only HTTP responses. No application requests reach the network."""
+"""Acceptance for the static build. All HTML responses are supplied by the test."""
 import argparse
 import base64
+import re
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from zipfile import ZipFile
 from xml.etree import ElementTree
+from zipfile import ZipFile
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 URL = 'https://mis-local.test/'
 NS = {'w': 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'}
 
 
-def download(page, name, target):
+def download(page, selector, path):
     with page.expect_download() as result:
-        page.get_by_role('button', name=name, exact=True).click()
-    result.value.save_as(target)
-    return target
+        selector.click()
+    result.value.save_as(path)
+    return path
 
 
-def open_section(page, name):
-    summary = page.locator('summary').get_by_text(name, exact=True).first
-    if not summary.locator('..').evaluate('(el) => el.open'):
-        summary.click()
+def protocol(page):
+    return page.locator('.sheet[data-page="Протокол операции"] .docbody')
 
 
-def select_operation(page, name):
-    page.locator('#operation-search').fill(name)
-    page.get_by_label(name, exact=True).check()
+def pick(page, key, term):
+    page.locator('#opFilter').fill(term)
+    page.locator('.op-wrap[data-k="'+key+'"] label.op').click()
 
 
-def word_matches_preview(page, path):
-    strips = page.locator('.docbody p').all_inner_texts()
+def titles(page):
+    return page.locator('.sheet').evaluate_all('nodes => nodes.map(node => node.dataset.title)')
+
+
+def word_details(path):
     with ZipFile(path) as docx:
         assert docx.testzip() is None
-        body = ElementTree.fromstring(docx.read('word/document.xml'))
-        paragraphs = body.findall('w:body/w:p', NS)
-        texts = []
-        for paragraph in paragraphs:
-            if paragraph.find('.//w:drawing', NS) is not None:
-                continue
-            parts = []
-            for item in paragraph.iter():
-                if item.tag == '{' + NS['w'] + '}t':
-                    parts.append(item.text or '')
-                if item.tag == '{' + NS['w'] + '}br':
-                    parts.append('\n')
-            texts.append(''.join(parts))
-        assert texts == strips, (texts, strips)
-        assert len(body.findall('.//w:pageBreakBefore', NS)) == page.locator('.sheet').count() - 1
-        return docx.namelist()
+        root = ElementTree.fromstring(docx.read('word/document.xml'))
+        return root, docx.namelist()
 
 
-def run(browser, tmp):
+def assert_document(path, sheets):
+    root, _ = word_details(path)
+    paragraphs = root.findall('w:body/w:p', NS)
+    assert len(root.findall('.//w:pageBreakBefore', NS)) == sheets - 1
+    assert root.find('.//w:pgMar', NS).get('{'+NS['w']+'}left') == '1418'
+    assert paragraphs[0].find('.//w:ind', NS).get('{'+NS['w']+'}left') == '-851'
+    texts = []
+    bold = []
+    for paragraph in paragraphs:
+        chunks = []
+        for run in paragraph.findall('w:r', NS):
+            text = ''.join(t.text or '' for t in run.findall('w:t', NS))
+            chunks.append(text)
+            if run.find('w:rPr/w:b', NS) is not None:
+                bold.append(text)
+        texts.append(''.join(chunks))
+    for label in ['СВЕДЕНИЯ О ЛИСТКЕ НЕТРУДОСПОСОБНОСТИ', 'Степень риска',
+                  'Период нахождения в стационаре', 'Форма оказания медицинской помощи',
+                  'Исход госпитализации', 'подпись']:
+        assert any(label in text for text in bold), label
+    assert any('улучшение' in ''.join(p.itertext()) and p.find('.//w:u', NS) is not None for p in paragraphs)
+    return texts
+
+
+def test(browser, tmp):
     context = browser.new_context(accept_downloads=True)
-    allowed = {URL: ROOT / 'index.html'}
+    routes = {URL: ROOT / 'index.html'}
     attempts = []
 
     def route(request):
         url = request.request.url
         attempts.append(url)
-        if url in allowed:
-            request.fulfill(path=allowed[url], content_type='text/html')
+        if url in routes:
+            request.fulfill(path=routes[url], content_type='text/html')
         else:
             request.abort()
 
     context.route('**/*', route)
     page = context.new_page()
+    page.set_default_timeout(4000)
     errors = []
     page.on('pageerror', lambda error: errors.append(str(error)))
     page.goto(URL)
+    assert page.locator('.sec-title:visible').all_text_contents() == [
+        'Пациент','Операции','Госпитализация','Анамнез','Обследование','Назначения','Бригада']
+    assert page.locator('#doctor, #assistant, #nurse').evaluate_all('(fields)=>fields.every(el=>!el.value)')
+    assert page.get_by_text('Быстрый выбор', exact=True).count() == 0
     assert page.locator('.sheet').count() == 0
-    assert page.get_by_role('button',name='Скачать Word').is_disabled()
-    assert page.locator('summary').all_text_contents()[:2] == ['Пациент', 'Операции']
-    assert page.get_by_text('Быстрый выбор',exact=True).count() == 0
-
-    select_operation(page,'Блефаропластика верхних век')
-    assert page.locator('.sheet').count() == 6
-    page.locator('#fio').fill('Пациент Проверочный')
-    page.locator('#doc-nav').get_by_role('button',name='Протокол операции').click()
-    edit = page.locator('article[data-id="protocol"] p[data-key="blood-loss"]')
-    edit.fill('Ручная запись')
-    edit.press('End')
-    edit.press('Enter')
-    edit.press_sequentially('Вторая строка')
     page.locator('#fio').fill('Пациент Модельный')
-    assert edit.inner_text() == 'Ручная запись\nВторая строка'
-    assert 'Пациент Модельный' in page.locator('.docbody').first.inner_text()
-    open_section(page,'Обследование')
-    assert page.locator('#adm-vital-0').input_value() == '76'
-    assert 'ЧСС: 76' not in page.locator('#sheets').inner_text()
-    page.get_by_role('button',name='Применить показатели после сверки').click()
-    assert 'ЧСС: 76' in page.locator('#sheets').inner_text()
-    one_day = download(page,'Скачать Word',tmp/'day.docx')
-    word_matches_preview(page,one_day)
+    page.locator('#dob').fill('1990-02-10')
+    pick(page,'blef_up','верхних век')
+    case_one = titles(page)
+    assert len(case_one) == 6
+    assert case_one[:3] == ['Первичный осмотр','Предоперационный эпикриз','Протокол операции']
+    assert 'Гемостаз' in protocol(page).inner_text()
+    assert protocol(page).inner_text().count('трехкратной обработки') == 1
+    assert page.locator('.clinic-logo').count() == 0
+    assert 'частоты пульса): 76' in page.locator('.docbody').first.inner_text()
 
-    for operation in ['Блефаропластика нижних век (подресничный доступ)','Пинч','Лобно-височный лифтинг','Фейслифтинг с отслойкой SMAS']:
-        page.locator('#operation-search').fill(operation)
-        entry = page.locator('#catalog label.check',has_text=operation)
-        entry.locator('input').first.check()
-    queue = page.locator('.queue li')
-    assert queue.count() == 5
-    order = [item.split('\n')[0] for item in queue.all_inner_texts()]
-    assert 'SMAS' in order[-1] and 'лобно-височный' in order[-2]
-    queue.last.get_by_role('button',name='Вверх').click()
-    assert 'SMAS' in queue.nth(3).inner_text()
-    open_section(page,'Бригада')
-    page.get_by_label('Добавить второго хирурга').check()
-    page.locator('#sec-team').get_by_label('фейслифтинг с отслойкой SMAS',exact=True).check()
-    assert 'SMAS' in queue.nth(3).inner_text()
-    open_section(page,'Госпитализация')
-    page.get_by_role('button',name='Наркоз + ночь',exact=True).click()
-    page.get_by_label('Время выписки',exact=True).fill('17:45')
-    page.get_by_role('button',name='Наркоз, 1 день',exact=True).click()
-    page.get_by_role('button',name='Наркоз + ночь',exact=True).click()
-    assert page.get_by_label('Время выписки',exact=True).input_value() == '17:45'
-    page.get_by_label('Первичный приём (консультация)',exact=True).check()
-    page.get_by_label('Консультация второго врача',exact=True).check()
-    assert page.locator('article[data-id^="consult-"]').count() == 2
-    assert page.locator('article[data-id^="stay-"]').count() == 2
-    assert page.locator('[data-key="shared-dressing"]').count() == 1
+    page.locator('#secLabs > summary').click()
+    assert page.locator('#hrAdm').input_value() == '76'
+    assert page.locator('#bpPost').input_value() == '100/60'
+    assert page.locator('#bpDis').input_value() == '105/60'
+    page.locator('#hrAdm').fill('')
+    assert 'частоты пульса): 76' not in page.locator('.docbody').first.inner_text()
+    page.locator('#hrAdm').fill('78')
+    assert 'частоты пульса): 78' in page.locator('.docbody').first.inner_text()
+    page.locator('#height').fill('170')
+    page.locator('#weight').fill('60')
+    assert 'ИМТ 20,8' in page.locator('#hBmi').inner_text()
+    page.locator('#secHosp > summary').click()
+    page.locator('#dop').fill('2030-02-20')
+    page.locator('#tOpEnd').fill('11:15')
+    page.locator('#tDisch').fill('17:45')
+    page.locator('#scen [data-sc="night"]').click()
+    assert page.locator('#tDisch').input_value() == '17:45'
+    assert len(titles(page)) == 7
+    assert 'вечер' in titles(page)[3] and 'утро' in titles(page)[4]
+    assert page.locator('#secHosp textarea').count() == 0
+    page.locator('#scen [data-sc="day"]').click()
+    assert titles(page) == case_one
+    assert_document(download(page,page.locator('#docxBtn'),tmp/'day.docx'),6)
 
-    page.locator('#exam-mode').click()
-    page.get_by_label('Тип осмотра').select_option('noshow')
-    assert 'Неявка на осмотр' in page.locator('#sheets').inner_text()
-    page.get_by_role('button',name='Следующий осмотр').click()
-    assert page.locator('.sheet').count() == 2
-    page.locator('#history-mode').click()
-    assert edit.inner_text() == 'Ручная запись\nВторая строка'
+    for key,term in [('blef_trans','трансконъюнктив'),('pinch','пинч'),('temporal','височный лифтинг')]:
+        pick(page,key,term)
+    terms = [t.split('. ',1)[1] for t in page.locator('#selOps .t').all_text_contents()]
+    assert re.search('верхних век.*[Тт]рансконъюнктив.*[Пп]инч.*[Вв]исочный', ' '.join(terms))
+    page.locator('#selOps button[data-move="-1"]').last.click()
+    page.locator('#secTeam > summary').click()
+    page.locator('#doc2On').check()
+    page.locator('#ops2List input[value="temporal"]').check()
+    expect_order = r'верхних век.*трансконъюнктив.*височный.*пинч'
+    assert re.search(expect_order,protocol(page).locator('p').filter(has_text='Наименование оперативного').inner_text(),re.I)
+    assert protocol(page).inner_text().count('трехкратной обработки') == 1
+    reordered=download(page,page.locator('#docxBtn'),tmp/'reordered.docx')
+    assert any(re.search(expect_order,text,re.I) for text in assert_document(reordered,6))
+    assert protocol(page).get_by_text('Z41.1',exact=False).first.inner_text().count('Z41.1') == 1
+    for key in ['blef_up','blef_trans','pinch','temporal']:
+        rows = protocol(page).locator(f'[data-edit-key^="stage-{key}-"]')
+        assert rows.count() >= 2
+        assert any('Гемостаз' in text or 'гемостаз' in text or 'Косметический' in text for text in rows.all_text_contents())
+    page.locator('input[value="temporal"]').first.evaluate('(el)=>el.click()')
+    pick(page,'temporal','височный лифтинг')
+    assert 'Височный' in page.locator('#selOps .t').last.inner_text()
+    pick(page,'smas','отслойкой smas')
+    pick(page,'forehead','лобно-височный')
+    assert protocol(page).locator('[data-edit-key^="final-"]').count() == 1
 
-    page.get_by_role('button',name='Настройки',exact=True).click()
-    settings = page.locator('#settings')
-    settings.get_by_label('Вставить строки из Word').fill('Учебный центр\nПроверочная шапка')
+    line = protocol(page).get_by_text('Кровопотеря во время',exact=False)
+    line.evaluate('el => { el.lastChild.textContent=" Условная запись"; el.dispatchEvent(new InputEvent("input",{bubbles:true})); }')
+    page.locator('#fio').fill('Пациент Проверочный')
+    assert 'Условная запись' in protocol(page).inner_text()
+    page.locator('#modeSeg [data-m="exam"]').click()
+    assert len(titles(page)) == 1
+    page.locator('#modeSeg [data-m="hist"]').click()
+    assert 'Условная запись' in protocol(page).inner_text()
+    page.locator('#scen [data-sc="night"]').click()
+
+    page.locator('#hdrBtn').click()
+    settings=page.locator('#personal-dialog')
+    settings.get_by_label('Вставить шапку из Word').fill('Учебный центр\nВымышленная организация')
     settings.get_by_role('button',name='Добавить вставленные строки').click()
-    settings.get_by_role('button',name='Вверх',exact=True).last.click()
     settings.get_by_label('ОГРН',exact=True).fill('0000000000000')
     logo = tmp/'logo.png'
     logo.write_bytes(base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR6sAAAAASUVORK5CYII='))
-    settings.locator('input[type="file"]').set_input_files(logo)
+    settings.locator('input[type=file]').set_input_files(logo)
     settings.get_by_alt_text('Логотип').wait_for()
     settings.get_by_role('button',name='Бригада',exact=True).click()
     assert settings.get_by_label('ФИО',exact=True).count() == 0
     settings.get_by_role('button',name='Добавить сотрудника').click()
-    settings.get_by_label('ФИО',exact=True).fill('Хирург Вымышленный')
-    settings.get_by_label('Должность',exact=True).fill('Пластический хирург')
-    settings.get_by_label('Телефон',exact=True).fill('000-телефон')
-    settings.get_by_role('button',name='Наборы назначений').click()
+    settings.get_by_label('ФИО',exact=True).fill('Хирург Учебный')
+    settings.get_by_label('Должность').fill('Учебный хирург')
+    settings.get_by_label('Телефон').fill('000-телефон')
+    settings.get_by_role('button',name='Библиотека операций').click()
+    settings.get_by_label('Название новой группы').fill('Учебная группа')
+    settings.get_by_role('button',name='Добавить группу').click()
+    group=settings.locator('details[data-group="Учебная группа"]')
+    group.get_by_role('button',name='Добавить операцию').click()
+    group.get_by_label('Название в каталоге').fill('Учебная операция')
+    group.get_by_label('Название в документе').fill('Модельный этап')
+    group.get_by_label('Диагноз и код МКБ').fill('Z41.1 Учебное описание')
+    group.get_by_label('Этап протокола').fill('Запись учебного этапа.')
+    settings.get_by_role('button',name='Библиотека назначений').click()
     settings.get_by_role('button',name='Добавить набор').click()
-    settings.get_by_label('Название набора').fill('Учебный набор')
-    settings.get_by_label('Тексты назначений, по одному на строку').fill('Схема А, доза А\nСхема А, доза Б')
-    settings.locator('summary').get_by_text('Веки',exact=True).click()
-    settings.get_by_label('Блефаропластика верхних век',exact=True).check()
+    recommendation=settings.locator('summary',has_text='Новый набор').locator('..')
+    recommendation.get_by_label('Название',exact=True).fill('Учебный набор')
+    recommendation.get_by_label('Назначения, по одному на строку').fill('Учебная схема, доза А\nУчебная схема, доза Б')
+    recommendation.locator('summary').get_by_text('Привязать к операциям').click()
+    recommendation.locator('summary').get_by_text('Веки',exact=True).click()
+    recommendation.get_by_label('Блефаропластика верхних век',exact=True).check()
     settings.get_by_role('button',name='Закрыть').click()
-    open_section(page,'Бригада')
-    page.locator('#sec-team').get_by_label('Из справочника').first.select_option(label='Хирург Вымышленный')
-    open_section(page,'Назначения')
-    page.get_by_role('button',name='Учебный набор · Блефаропластика верхних век').click()
-    page.get_by_role('button',name='Учебный набор · Блефаропластика верхних век').click()
-    for field, audience in zip(page.locator('#sec-rec').get_by_label('Экземпляр').all(),['both','history','patient','history']):
-        field.select_option(audience)
-    patient = page.locator('article[data-id="discharge-patient"]')
-    history = page.locator('article[data-id="discharge-history"]')
-    assert patient.get_by_text('Схема А, доза А',exact=True).count() == 1
-    assert patient.get_by_text('Схема А, доза Б',exact=True).count() == 0
-    assert history.get_by_text('Схема А, доза Б',exact=True).count() == 1
-    assert page.get_by_text('Телефон врача: 000-телефон',exact=True).count() == 1
-    assert patient.get_by_text('ОГРН: 0000000000000').count() == 1
-    path = download(page,'Скачать Word',tmp/'night.docx')
-    assert 'word/media/logo.png' in word_matches_preview(page,path)
+    page.locator('#doctorSel').select_option(label='Хирург Учебный')
+    page.locator('#secRec > summary').click()
+    page.locator('#recSug').get_by_role('button',name='Учебный набор').click()
+    page.locator('#recSug').get_by_role('button',name='Учебный набор').click()
+    for index,audience in enumerate(['both','history','patient','history'],1):
+        page.get_by_label('Экземпляр '+str(index)).select_option(audience)
+    patient=page.locator('.docbody').last.inner_text()
+    assert patient.count('Учебная схема, доза А') == 1
+    assert 'Учебная схема, доза Б' not in patient
+    assert '000-телефон' in patient and '000-телефон' not in page.locator('.docbody').nth(-2).inner_text()
+    assert page.locator('.docbody').last.get_by_text('0000000000000',exact=False).count() == 1
+    updated=download(page,page.locator('#docxBtn'),tmp/'combined.docx')
+    texts=assert_document(updated,7)
+    assert any('Условная запись' in text for text in texts)
+    assert any(re.search(r'верхних век.*трансконъюнктив.*пинч.*височный',text,re.I) for text in texts)
+    assert 'word/media/logo.png' in word_details(updated)[1]
 
-    page.get_by_role('button',name='Настройки',exact=True).click()
+    page.locator('#settingsBtn').click()
     settings.get_by_role('button',name='Импорт и экспорт').click()
-    profile_file = download(page,'Экспорт профиля (JSON)',tmp/'profile.json')
-    standalone = download(page,'Скачать мой конструктор',tmp/'offline.html')
-    for exported in [standalone,profile_file]:
-        assert 'Пациент Модельный' not in exported.read_text()
-        assert 'Ручная запись' not in exported.read_text()
+    settings.get_by_label('Убрать телефоны бригады из HTML').check()
+    standalone=download(page,settings.get_by_role('button',name='Скачать мой конструктор'),tmp/'portable.html')
+    personal=download(page,settings.get_by_role('button',name='Экспорт настроек JSON'),tmp/'profile.json')
+    for file in [standalone,personal]:
+        assert 'Пациент Проверочный' not in file.read_text()
+        assert 'Условная запись' not in file.read_text()
     assert '000-телефон' not in standalone.read_text()
-    assert '000-телефон' in profile_file.read_text()
-    settings.get_by_role('button',name='Новый профиль').click()
-    settings.get_by_role('button',name='Шапка',exact=True).click()
-    assert settings.get_by_label('ОГРН').input_value() == ''
-    settings.get_by_role('button',name='Импорт и экспорт').click()
-    settings.locator('input[type="file"]').set_input_files(profile_file)
-    settings.get_by_role('button',name='Шапка',exact=True).click()
-    assert settings.get_by_label('ОГРН').input_value() == '0000000000000'
     page.reload()
     assert page.locator('#fio').input_value() == ''
-    assert page.locator('.sheet').count() == 0
+    page.locator('#opFilter').fill('Учебная операция')
+    assert page.locator('.op-name',has_text='Учебная операция').is_visible()
+    isolated=browser.new_context()
+    isolated.route('**/*',route)
+    fresh=isolated.new_page()
+    import_url=URL+'import/'
+    routes[import_url]=ROOT/'index.html'
+    fresh.goto(import_url)
+    fresh.locator('#settingsBtn').click()
+    imported=fresh.locator('#personal-dialog')
+    imported.get_by_role('button',name='Импорт и экспорт').click()
+    imported.locator('input[type=file]').set_input_files(personal)
+    imported.get_by_role('button',name='Создать шапку',exact=True).click()
+    expect(imported.get_by_label('ОГРН',exact=True)).to_have_value('0000000000000')
+    isolated.close()
 
-    offline = 'https://mis-local.test/offline.html'
-    allowed[offline] = standalone
-    before = len(attempts)
     context.set_offline(True)
+    offline=URL+'portable.html'
+    routes[offline]=standalone
+    before=len(attempts)
     page.goto(offline)
     page.set_viewport_size({'width':360,'height':800})
     assert page.locator('#fio').input_value() == ''
-    select_operation(page,'Блефаропластика верхних век')
-    assert page.get_by_text('ОГРН: 0000000000000',exact=True).count() == 2
-    assert page.locator('body').evaluate('(el) => el.scrollWidth <= window.innerWidth')
-    assert page.get_by_role('link',name='Документы').is_visible()
-    word_matches_preview(page,download(page,'Скачать Word',tmp/'offline.docx'))
-    assert attempts[before:] == [offline],attempts
+    pick(page,'blef_up','верхних век')
+    assert page.locator('#docxBtn').is_visible()
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    assert_document(download(page,page.locator('#docxBtn'),tmp/'offline.docx'),6)
+    assert attempts[before:] == [offline]
     assert not errors,errors
-    print('Chromium: сценарии, документы, профили, мобильная ширина, DOCX и автономная сборка проверены')
+    print('Chromium: форма, сценарии, очередь, оформление Word, профили и автономная сборка проверены')
 
 
 if __name__ == '__main__':
-    parser = argparse.ArgumentParser()
-    parser.add_argument('--chromium', help='Путь к установленному Chromium')
-    flags = parser.parse_args()
-    with sync_playwright() as playwright, TemporaryDirectory() as directory:
-        browser = playwright.chromium.launch(executable_path=flags.chromium,args=['--no-sandbox'])
-        run(browser,Path(directory))
+    parser=argparse.ArgumentParser()
+    parser.add_argument('--chromium')
+    flags=parser.parse_args()
+    with sync_playwright() as p, TemporaryDirectory() as directory:
+        browser=p.chromium.launch(executable_path=flags.chromium,args=['--no-sandbox'])
+        test(browser,Path(directory))

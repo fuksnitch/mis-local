@@ -1,606 +1,468 @@
-const $ = id => document.getElementById(id);
-const uid = () => crypto.randomUUID?.() || Array.from(crypto.getRandomValues(new Uint32Array(4)),n => n.toString(16)).join('-');
-const node = (tag, className='', text='') => {
-  const element = document.createElement(tag);
-  element.className = className;
-  element.textContent = text;
-  return element;
-};
-function button(text, run, className='') {
-  const el = node('button',className,text);
-  el.type = 'button';
-  el.addEventListener('click',run);
-  return el;
+const MONTHS=["января","февраля","марта","апреля","мая","июня","июля","августа","сентября","октября","ноября","декабря"];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+const pad=n=>String(n).padStart(2,"0");
+const lcFirst=s=>s?s.charAt(0).toLowerCase()+s.slice(1):s;
+const ucFirst=s=>s?s.charAt(0).toUpperCase()+s.slice(1):s;
+const normKey=x=>String(x).replace(/<[^>]+>/g,"").trim().toLowerCase();
+const uniq=arr=>{const seen=new Set();return arr.filter(x=>{const k=normKey(x);if(!k||seen.has(k))return false;seen.add(k);return true;});};
+const FIO_BLANK="_______________________";
+const BLANK="________";
+const PAGE_BREAK="page-break-before:always;mso-page-break-before:always;";
+
+const PM='margin:0 0 0 -1.5cm;padding:0;font-family:\'Times New Roman\',Times,serif;font-size:11pt;line-height:1.15;color:#000;';
+const P  =html=>'<p style="'+PM+'">'+html+'</p>';
+const PC =html=>'<p style="'+PM+'text-align:center">'+html+'</p>';
+const PB =()=>'<p style="'+PM+'">&nbsp;</p>';
+const PR =html=>'<p style="'+PM+'text-align:right">'+html+'</p>';
+const BL =(label,text)=>P('<b>'+label+'</b> '+(text||''));
+function BLmulti(label,text){
+  const lines=String(text).split("\n").map(s=>s.trim()).filter(Boolean);
+  if(!lines.length)return BL(label,"");
+  return BL(label,esc(lines[0]))+lines.slice(1).map(l=>P(esc(l))).join("");
 }
-function box(className, ...children) {
-  const el = node('div',className);
-  el.append(...children.filter(Boolean));
-  return el;
+const linesP=text=>String(text).split("\n").map(s=>s.trim()).filter(Boolean).map(l=>P(esc(l))).join("");
+const oneLine=text=>String(text).split("\n").map(s=>s.trim()).filter(Boolean).join(" ");
+
+function fmtDate(d){return pad(d.getDate())+" "+MONTHS[d.getMonth()]+" "+d.getFullYear()+" г.";}
+function fmtShort(d){return pad(d.getDate())+"."+pad(d.getMonth()+1)+"."+String(d.getFullYear()).slice(2);}
+function fmtDMY(d){return pad(d.getDate())+"."+pad(d.getMonth()+1)+"."+d.getFullYear();}
+function fmtTime(h,m){return pad(h)+" час. "+pad(m)+" мин.";}
+function localISO(d){return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());}
+function addDays(d,n){const x=new Date(d);x.setDate(x.getDate()+n);return x;}
+function ageAt(dob,on){
+  let a=on.getFullYear()-dob.getFullYear();
+  if(on.getMonth()<dob.getMonth()||(on.getMonth()===dob.getMonth()&&on.getDate()<dob.getDate()))a--;
+  return a;
 }
-function input(label, value, change, type='text', config={}) {
-  const control = node(type === 'textarea' ? 'textarea' : type === 'select' ? 'select' : 'input');
-  if (control.tagName === 'INPUT') control.type = type;
-  if (type === 'select') {
-    for (const [key,text] of config.choices) {
-      const option = node('option','',text);
-      option.value = key;
-      control.append(option);
-    }
+function yearsWord(n){const a=n%10,b=n%100;if(a===1&&b!==11)return"год";if(a>=2&&a<=4&&(b<12||b>14))return"года";return"лет";}
+function detectSex(fio,mode){
+  if(mode==="f")return"f"; if(mode==="m")return"m";
+  const parts=fio.trim().toLowerCase().split(/\s+/); if(!parts[0])return"f";
+  if(parts[2]){
+    if(/(вна|чна|кызы)$/.test(parts[2]))return"f";
+    if(/(вич|ич|оглы)$/.test(parts[2]))return"m";
   }
-  control.value = value ?? '';
-  if (type === 'text' || type === 'search' || type === 'textarea') control.autocomplete = 'off';
-  if (config.id) control.id = config.id;
-  if (config.placeholder) control.placeholder = config.placeholder;
-  if (config.min != null) control.min = config.min;
-  if (config.max != null) control.max = config.max;
-  control.addEventListener(type === 'select' || config.commit ? 'change' : 'input',() => change(control.value));
-  const parent = node('label','field');
-  parent.append(node('span','',label),control);
-  return parent;
+  const sur=parts[0];
+  if(/(ова|ева|ёва|ина|ына|ая)$/.test(sur))return"f";
+  if(/(ов|ев|ёв|ин|ын|ий|ой|ых|их)$/.test(sur))return"m";
+  if(parts[1]&&/[аяь]$/.test(parts[1]))return"f";
+  return"f";
 }
-function check(label, value, change) {
-  const element = node('label','check');
-  const control = node('input');
-  control.type = 'checkbox';
-  control.checked = !!value;
-  control.addEventListener('change',() => change(control.checked));
-  element.append(control,node('span','',label));
-  return element;
-}
-function details(title, body, className='case-card', open=false) {
-  const wrapper = node('details',className);
-  wrapper.open = open;
-  wrapper.append(node('summary','',title),body);
-  return wrapper;
-}
-function download(content,name) {
-  const url = URL.createObjectURL(content);
-  const anchor = node('a');
-  anchor.href = url;
-  anchor.download = name;
-  document.body.append(anchor);
-  anchor.click();
-  anchor.remove();
-  setTimeout(() => URL.revokeObjectURL(url),1000);
-}
-function newExam(previous) {
-  return {
-    id:'exam-' + uid(), type:'plan', date:previous?.nextDate || (previous ? datePlus(previous.date,3) : localDate(new Date())),
-    time:previous?.nextTime || previous?.time || '10:00',
-    zone:'', area:'', side:'both', nextDate:'', nextTime:'', chips:new Set()
-  };
-}
-function newCase(mode='hist') {
-  return {
-    mode, queue:[], options:Object.create(null), zones:new Set(), secondOps:new Set(), prescriptions:[],
-    team:Object.fromEntries(Object.keys(ROLES).map(key => [key,{name:'',position:'',phone:'',signature:''}])),
-    date:localDate(new Date()), anesthesia:'auto', overnight:false, nights:'1', opStart:'10:00', opEnd:'',
-    primaryTime:'09:00', preopTime:'09:30', evening:'20:00', morning:'10:00', day:'12:00',
-    dischargeTime:'14:00', dayOverrides:{}, mergeDressing:true,
-    vitals:Object.fromEntries(Object.entries(VITALS).map(([key, values]) => [key,values.map(value => ({value,applied:false}))])),
-    exams:mode === 'exam' ? [newExam()] : []
-  };
-}
-let current = newCase();
-let profile;
-let pristineHTML;
-let documentEdits = new Map();
-let model = [];
-let query = '';
-let opGroups = new Map();
-const sectionBodies = {};
-const config = (key,label,type,options={}) => input(label,current[key],value => {
-  current[key] = value;
-  if (key === 'dischargeTime') current.dischargeTimeTouched = true;
-  if (options.update) options.update();
-  refreshDocuments();
-},type,options);
-function fieldList(fields, type='text') {
-  return Object.entries(fields).map(([key,label]) => config(key,label,type));
-}
-function section(id,title,open=false) {
-  const body = box('section-body stack');
-  const sec = details(title,body,'section',open);
-  sec.id = 'sec-' + id;
-  sectionBodies[id] = body;
-  return sec;
-}
-function renderForm(reset=false) {
-  const host = $('form-sections');
-  const opened = new Set([...host.querySelectorAll('.section[open]')].map(el => el.id));
-  host.replaceChildren(
-    section('patient','Пациент',true),section('operations','Операции',true),
-    current.mode === 'hist' ? section('stay','Госпитализация') : section('exam','Осмотры',true),
-    section('anam','Анамнез'),
-    ...(current.mode === 'hist' ? [section('labs','Обследование'),section('rec','Назначения')] : []),
-    section('team',current.mode === 'exam' ? 'Врач' : 'Бригада')
-  );
-  if (!reset && opened.size) for (const child of host.children) {
-    if (opened.has(child.id)) child.open = true;
-  }
-  $('history-mode').setAttribute('aria-pressed', current.mode === 'hist');
-  $('exam-mode').setAttribute('aria-pressed', current.mode === 'exam');
-  renderPatient();
-  renderOperations();
-  if (current.mode === 'hist') {
-    renderStay();
-    renderLabs();
-    renderPrescriptions();
-  } else renderExams();
-  renderAnam();
-  renderTeam();
-}
-function renderPatient() {
-  sectionBodies.patient.replaceChildren(
-    config('fio','ФИО пациента','text',{id:'fio'}),
-    box('grid',config('card','Номер карты'),config('dob','Дата рождения','date'),config('sex','Пол','select',{
-      choices:[['',''],['f','Женский'],['m','Мужской']]
-    }))
-  );
-}
-function renderAnam() {
-  sectionBodies.anam.replaceChildren(
-    config('anamnesis','Анамнез жизни одним текстом','textarea',{id:'anamnesis',placeholder:'Вставьте готовый текст из буфера'}),
-    box('grid',...fieldList(ANAM_FIELDS)),
-    config('history','Анамнез заболевания','textarea'),
-    config('concomitant','Сопутствующие заболевания'),
-    config('complications','Осложнения основного заболевания')
-  );
-}
-function conditionsChanged() {
-  renderOperations();
-  if (current.mode === 'hist') {
-    updateTimeHints();
-    renderPrescriptions();
-  }
-  renderTeam();
-  refreshDocuments();
-}
-function setInQueue(id,on) {
-  if (on && !current.queue.includes(id)) current.queue.push(id);
-  if (!on) current.queue = current.queue.filter(key => key !== id);
-  if (id === '@external') current.externalOn = on;
-  const big = caseOperations(current,profile).some(o => o.overnight);
-  if (big && !current.hadBig && !current.scenarioChosen) {
-    current.overnight = true;
-    if (!current.dischargeTimeTouched) current.dischargeTime = '12:00';
-    if (current.mode === 'hist') renderStay();
-  }
-  current.hadBig = big;
-  conditionsChanged();
-}
-function renderOperations() {
-  const search = input('Поиск операций',query,value => {
-    query = value;
-    renderCatalog();
-  },'search',{id:'operation-search',placeholder:'Название операции'});
-  const queue = node('ol','queue');
-  current.queue.forEach((id,i) => {
-    const op = profile.operations.find(o => o.id === id);
-    if (!op && id !== '@external') return;
-    const el = node('li','',op ? resolveOperation(op,current).name : current.externalOp || 'Операция нештатного хирурга');
-    const move = (offset, direction) => {
-      const target = i + offset;
-      [current.queue[i],current.queue[target]] = [current.queue[target],current.queue[i]];
-      conditionsChanged();
-      document.querySelectorAll('.queue li')[target]?.querySelector('[data-direction="' + direction + '"]')?.focus();
-    };
-    const up = button('Вверх',() => move(-1,'up'));
-    const down = button('Вниз',() => move(1,'down'));
-    up.dataset.direction = 'up';
-    down.dataset.direction = 'down';
-    up.disabled = i === 0;
-    down.disabled = i === current.queue.length - 1;
-    el.append(box('actions',up,down,button('Убрать',() => setInQueue(id,false))));
-    queue.append(el);
-  });
-  const catalog = box('stack');
-  catalog.id = 'catalog';
-  sectionBodies.operations.replaceChildren(search,
-    ...(current.queue.length ? [node('h3','','Очередь операций'),queue] : []),catalog);
-  if (current.mode === 'hist') sectionBodies.operations.append(details('Тексты и сведения об операции',box('case-body stack',
-    ...fieldList({primaryDiagnosis:'Основное заболевание',complaints:'Жалобы',local:'Локальный статус',bloodLoss:'Кровопотеря'}),
-    ...fieldList({protocolIntro:'Общая вводная протокола',protocolFinal:'Общий финал протокола'},'textarea'),
-    check('Одна общая компрессионная повязка для совместимых этапов лица',current.mergeDressing,value => {
-      current.mergeDressing = value;
-      refreshDocuments();
-    }),
-    ...fieldList({premedication:'Премедикация',opComplications:'Интраоперационные осложнения',devices:'Оборудование',count:'Подсчет операционного материала',pathology:'Материал для морфологического исследования'})
-  )));
-  renderCatalog();
-}
-function renderCatalog() {
-  const search = query.trim().toLocaleLowerCase('ru').replaceAll('ё','е').split(/\s+/).filter(Boolean);
-  const catalog = $('catalog');
-  catalog.replaceChildren();
-  let implantFieldsShown = false;
-  for (const group of profile.groups) {
-    const operations = profile.operations.filter(o => o.group === group &&
-      search.every(term => [o.label,o.name,o.code].join(' ').toLocaleLowerCase('ru').replaceAll('ё','е').includes(term)));
-    if (!operations.length) continue;
-    const card = node('details','op-group');
-    card.open = !!search.length || (opGroups.get(group) ?? operations.some(op => current.queue.includes(op.id)));
-    card.addEventListener('click', event => {
-      if (event.target.closest('summary')?.parentNode === card) opGroups.set(group,!card.open);
+const BLOOD_TXT={
+ "0(I)+":{group:"0 (I) первая",rh:"(+) положительный"},
+ "0(I)-":{group:"0 (I) первая",rh:"(−) отрицательный"},
+ "A(II)+":{group:"А (II) вторая",rh:"(+) положительный"},
+ "A(II)-":{group:"А (II) вторая",rh:"(−) отрицательный"},
+ "B(III)+":{group:"В (III) третья",rh:"(+) положительный"},
+ "B(III)-":{group:"В (III) третья",rh:"(−) отрицательный"},
+ "AB(IV)+":{group:"АВ (IV) четвертая",rh:"(+) положительный"},
+ "AB(IV)-":{group:"АВ (IV) четвертая",rh:"(−) отрицательный"}};
+
+const opsBox=$("ops");
+const ZONE_LABELS=LIPO_ZONES.flatMap(g=>g[1]).map(z=>z.label).join(" ");
+function renderCatalog(){
+  $("parking").append($("implBox"),$("lipoBox"));
+  opsBox.replaceChildren();
+  profile.groups.forEach(title=>{
+    const keys=Object.keys(OPS).filter(k=>OPS[k].group===title);
+    if(!keys.length)return;
+    const g=document.createElement("div");g.className="opgroup collapsed";
+    g.innerHTML='<button type="button" class="opgroup-title"><svg class="i gchev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>'
+      +'<span>'+esc(title)+'</span><span class="gcount"></span></button><div class="opgroup-body"></div>';
+    const body=g.querySelector(".opgroup-body");
+    keys.forEach(k=>{
+      const o=OPS[k], lipo=k==="lipo";
+      const w=document.createElement("div");w.className="op-wrap";w.dataset.k=k;
+      w.dataset.search=(o.label+" "+(o.name||"")+" "+(o.code||"")+" "+title+(lipo?" "+ZONE_LABELS:"")).toLowerCase();
+      const meta=lipo?'зоны отмечаются после выбора · ~30 мин на зону':esc(o.code||"без кода")+' · ~'+(o.dur||40)+' мин';
+      w.innerHTML='<label class="op"><input type="checkbox" value="'+k+'"'+(operationQueue.includes(k)?' checked':'')+'><span class="op-check"><svg viewBox="0 0 24 24"><path d="M5 12.5 10 17 19 7"/></svg></span>'
+        +'<span class="op-text"><span class="op-name">'+esc(o.label)+'</span>'
+        +'<span class="op-meta">'+meta+(o.big?' · <em>с ночёвкой</em>':'')+'</span></span></label>'
+        +'<div class="op-extra" hidden><div class="op-opts"></div></div>';
+      body.appendChild(w);
     });
-    card.append(node('summary','',group + ' · ' + operations.length));
-    for (const op of operations) {
-      const chosen = current.queue.includes(op.id);
-      card.append(check(op.label,chosen,on => setInQueue(op.id,on)));
-      if (!chosen) continue;
-      const opts = current.options[op.id] ??= {};
-      const extra = box('case-body stack');
-      for (const option of OP_VARIANTS[op.id]?.opts || []) {
-        const val = opts[option.id] ?? option.def;
-        const change = value => {
-          opts[option.id] = value;
-          updateQueueLabels();
-          updateTimeHints();
-          refreshDocuments();
-        };
-        extra.append(option.type === 'check' ? check(option.label,val,change) :
-          input(option.label,val,change,option.type === 'text' ? 'text' : 'select',{choices:option.choices,placeholder:option.ph}));
-      }
-      if (op.harvest) extra.append(check('Жировая ткань уже подготовлена для этого этапа',opts.omitHarvest,on => {
-        opts.omitHarvest = on;
-        refreshDocuments();
-      }));
-      if (op.id === 'lipo') {
-        for (const [title,zones] of LIPO_ZONES) extra.append(details(title,box('case-body stack',...zones.map(zone =>
-          check(zone.label,current.zones.has(zone.id),on => {
-            if (on) current.zones.add(zone.id); else current.zones.delete(zone.id);
-            updateQueueLabels();
-            updateTimeHints();
-            refreshDocuments();
-          })))));
-        extra.append(box('grid',config('lipoInf','Инфильтрация, мл'),config('lipoAsp','Аспират, мл')));
-      }
-      if (op.implants && !implantFieldsShown) {
-        implantFieldsShown = true;
-        extra.append(node('h4','','Эндопротезы'),box('grid',...fieldList({
-          implBrand:'Производитель',implVol:'Объём, cc',implRef:'REF',implSnR:'SN правый',implSnL:'SN левый'
-        })));
-      }
-      if (extra.childElementCount) card.append(extra);
-    }
-    catalog.append(card);
-  }
-  if (!catalog.childElementCount) catalog.append(node('p','hint','Операции не найдены'));
-}
-function updateQueueLabels() {
-  const labels = new Map(caseOperations(current,profile).map(op => [op.id,op.name]));
-  document.querySelectorAll('.queue li').forEach((li,i) => {
-    const id = current.queue[i];
-    li.firstChild.data = id === '@external' ? current.externalOp || 'Операция нештатного хирурга' :
-      labels.get(id) || profile.operations.find(op => op.id === id)?.label || '';
+    g.querySelector(".opgroup-title").addEventListener("click",()=>{g.classList.toggle("collapsed");g.dataset.user="1";});
+    opsBox.appendChild(g);
   });
 }
-function renderStay() {
-  const setScenario = (overnight,anesthesia) => {
-    current.scenarioChosen = true;
-    current.overnight = overnight;
-    current.anesthesia = anesthesia;
-    if (!current.dischargeTimeTouched) current.dischargeTime = overnight ? '12:00' : '14:00';
-    renderStay();
-    refreshDocuments();
-  };
-  const scenarios = [[true,'auto','Наркоз + ночь'],[false,'auto','Наркоз, 1 день'],[false,'local','Местная, 1 день']];
-  const scenarioButtons = scenarios.map(([overnight,anesthesia,title]) => {
-    const el = button(title,() => setScenario(overnight,anesthesia));
-    el.setAttribute('aria-pressed', current.overnight === overnight && ((current.anesthesia === 'local') === (anesthesia === 'local')));
-    return el;
+const cardInputs=()=>[...opsBox.querySelectorAll("label.op > input")];
+function syncGroups(){
+  const q=$("opFilter").value.trim();
+  opsBox.querySelectorAll(".opgroup").forEach(g=>{
+    const n=g.querySelectorAll("label.op > input:checked").length, total=g.querySelectorAll(".op-wrap").length;
+    g.querySelector(".gcount").textContent=n?n+" из "+total:String(total);
+    g.classList.toggle("has-sel",n>0);
+    if(!q&&!g.dataset.user)g.classList.toggle("collapsed",n===0);
   });
-  const updateStay = () => { renderStay(); refreshDocuments(); };
-  const hint = node('p','hint');
-  hint.id = 'time-hint';
-  const stay = timeline(current);
-  const days = stay.days.map(day => {
-    const set = (key,value) => {
-      (current.dayOverrides[day.key] ??= {})[key] = value;
-      refreshDocuments();
-    };
-    return details(day.label,box('case-body stack',
-      box('grid',input('Дата осмотра',day.date,value => set('date',value),'date'),
-        input('Время осмотра',day.time,value => set('time',value),'time')),
-      ...Object.entries({complaints:'Жалобы',local:'Локальный статус',done:'Выполненные вмешательства',plan:'План лечения'})
-        .map(([key,label]) => input(label,day[key],value => set(key,value),'textarea'))
-    ));
-  });
-  const consult = (key,label) => check(label,current[key],on => { current[key] = on; updateStay(); });
-  const consultDates = role => box('grid', config(role + 'ConsultDate','Дата консультации','date'),config(role + 'ConsultTime','Время консультации','time'));
-  sectionBodies.stay.replaceChildren(
-    box('seg',...scenarioButtons),
-    box('grid',config('date','Дата операции','date',{commit:true,update:updateStay}),
-      config('anesthesia','Анестезия','select',{choices:[['auto','Авто (КЭТН / ЛМА)'],...Object.entries(ANESTHESIA)],update:updateStay})),
-    check('Оставляем на ночь',current.overnight,on => setScenario(on,current.anesthesia)),
-    current.overnight ? config('nights','Ночей в стационаре','number',{min:1,max:7,commit:true,update:updateStay}) : '',
-    node('h4','','Операция'),
-    box('grid',config('opStart','Начало','time',{update:updateTimeHints}),config('opEnd','Окончание','time',{update:updateTimeHints}),
-      config('opEndDate','Дата окончания, если отличается','date')),
-    hint,
-    node('h4','','Госпитализация и документы'),
-    box('grid',config('admissionDate','Дата поступления, если отличается','date'),config('admissionTime','Время поступления','time')),
-    box('grid',config('primaryDate','Дата первичного осмотра, если отличается','date'),config('primaryTime','Время первичного осмотра','time')),
-    box('grid',config('preopDate','Дата предоперационного эпикриза, если отличается','date'),config('preopTime','Время предоперационного эпикриза','time')),
-    ...days,
-    box('grid',config('dischargeDate','Дата выписки','date',{placeholder:stay.dischargeDate}),config('dischargeTime','Время выписки','time')),
-    node('p','hint','Дата выписки по сроку госпитализации: ' + dateText(stay.dischargeDate)),
-    consult('consult','Первичный приём (консультация)'),current.consult ? consultDates('surgeon') : '',
-    current.secondOn ? consult('consult2','Консультация второго врача') : '',
-    current.secondOn && current.consult2 ? consultDates('second') : '',
-    current.externalOn ? consult('consultExternal','Консультация нештатного хирурга') : '',
-    current.externalOn && current.consultExternal ? consultDates('external') : '',
-    config('dischargeLocal','Локальный статус при выписке','textarea'),
-    config('administered','Применённые лекарственные препараты','textarea'),
-    config('consent','Информированное добровольное согласие'),
-    config('examPlan','План обследования','textarea')
-  );
-  updateTimeHints();
 }
-function updateTimeHints() {
-  const target = $('time-hint');
-  if (!target) return;
-  const duration = caseOperations(current,profile).reduce((sum,op) => sum + (Number(op.duration) || 0),0) +
-    (current.externalOn ? Number(current.externalDuration) || 0 : 0);
-  if (!current.opStart || !duration) { target.textContent = ''; return; }
-  const end = mins(current.opStart) + duration + 10;
-  const actualEnd = current.opEnd ? mins(current.opEnd) + (current.opEnd < current.opStart ? 1440 : 0) : end;
-  const offset = current.overnight ? 60 : 30;
-  const review = Math.ceil((actualEnd + offset) / 5) * 5;
-  const format = minutes => clock(minutes) + (minutes >= 1440 ? ' (следующий день)' : '');
-  target.textContent = 'Расчётное окончание ' + format(end) + ' · ориентир для осмотра ' + format(review) +
-    (current.overnight ? '' : ' · для выписки ' + format(review+60));
-}
-function renderLabs() {
-  const vitals = box('vitals',node('span',''),...VITAL_LABELS.map(label => node('strong','',label)));
-  const states = {adm:'При поступлении',post:'После операции',dis:'При выписке'};
-  for (const [stage,label] of Object.entries(states)) {
-    vitals.append(node('strong','',label));
-    current.vitals[stage].forEach((item,i) => {
-      const field = input('',item.value,value => {
-        item.value = value;
-        item.applied = !!str(value);
-        refreshDocuments();
-      },'text',{id:stage + '-vital-' + i});
-      field.querySelector('span').remove();
-      field.querySelector('input').setAttribute('aria-label',label + ', ' + VITAL_LABELS[i]);
-      vitals.append(field);
+$("opFilter").addEventListener("input",()=>{
+  const q=$("opFilter").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  opsBox.querySelectorAll(".opgroup").forEach(g=>{
+    let any=false;
+    g.querySelectorAll(".op-wrap").forEach(w=>{
+      const show=!q.length||q.every(x=>w.dataset.search.includes(x))||w.querySelector("label.op > input").checked;
+      w.hidden=!show; if(show)any=true;
     });
+    g.hidden=!any;
+    if(q.length)g.classList.toggle("collapsed",!any); else {delete g.dataset.user;}
+  });
+  if(!q.length)syncGroups();
+});
+$("lipoZones").innerHTML=LIPO_ZONES.map(([g,zs])=>'<div class="lipo-g"><div class="lipo-g-t">'+esc(g)+'</div><div class="lipo-grid">'
+  +zs.map(z=>'<label class="optchk"><input type="checkbox" value="'+z.id+'"> '+esc(z.label)+'</label>').join("")+'</div></div>').join("");
+const operationQueue = [];
+const lipoZoneIds=()=>[...document.querySelectorAll("#lipoZones input:checked")].map(i=>i.value);
+const lipoCard=()=>opsBox.querySelector('label.op > input[value="lipo"]');
+const selKeys = () => operationQueue.filter(k=>k!=="external"&&OPS[k]&&(k!=="lipo"||lipoZoneIds().length));
+const isBigKey=k=>!!OPS[k]?.big;
+function updateDischDefault(){
+  if(!$("tDisch").dataset.dirty)$("tDisch").value=$("overnight").checked?"12:00":"14:00";
+}
+function updatePanels(){
+  $("nightsRow").hidden=!$("overnight").checked;
+  $("consultRow").hidden=!$("consult").checked;
+}
+const optVals={};   /* key -> {id: value}; сохраняются при снятии/повторном выборе операции */
+const optDefaults=k=>Object.fromEntries((VARIANTS[k]?.opts||[]).map(x=>[x.id,x.def]));
+const optOf=k=>Object.assign(optDefaults(k),optVals[k]||{});
+function optsHtml(k){
+  const v=optOf(k);
+  return (VARIANTS[k]?.opts||[]).map(x=>{
+    const id='opt_'+k+'_'+x.id;
+    if(x.type==="check")return '<label class="optchk" for="'+id+'"><input type="checkbox" id="'+id+'" data-k="'+k+'" data-o="'+x.id+'"'+(v[x.id]?' checked':'')+'> '+esc(x.label)+'</label>';
+    if(x.type==="text")return '<div class="optsel"><label for="'+id+'">'+esc(x.label)+'</label><input type="text" id="'+id+'" data-k="'+k+'" data-o="'+x.id+'" value="'+esc(v[x.id]||"")+'" placeholder="'+esc(x.ph||"")+'" autocomplete="off"></div>';
+    return '<div class="optsel"><label for="'+id+'">'+esc(x.label)+'</label><select id="'+id+'" data-k="'+k+'" data-o="'+x.id+'">'
+      +x.choices.map(([cv,ct])=>'<option value="'+cv+'"'+(v[x.id]===cv?' selected':'')+'>'+esc(ct)+'</option>').join("")+'</select></div>';
+  }).join("");
+}
+function renderOpts(){
+  const park=$("parking"); let implHost=null;
+  opsBox.querySelectorAll(".op-wrap").forEach(w=>{
+    const k=w.dataset.k, on=w.querySelector("label.op > input").checked, ex=w.querySelector(".op-extra");
+    const opts=on?optsHtml(k):"";
+    w.querySelector(".op-opts").innerHTML=opts;
+    if(on&&OPS[k].implant&&!implHost)implHost=ex;
+    if(k==="lipo")(on?ex:park).appendChild($("lipoBox"));
+    ex.hidden=!(on&&(opts||k==="lipo"||(OPS[k].implant&&implHost===ex)));
+  });
+  (implHost||park).appendChild($("implBox"));
+  syncGroups();
+}
+
+const ops2Sel=new Set();
+function renderOps2(){
+  const on=$("doc2On").checked;
+  $("doc2Box").hidden=!on; $("consult2Fld").hidden=!on;
+  const keys=selKeys();
+  $("ops2List").innerHTML=keys.length?keys.map(k=>'<label class="optchk"><input type="checkbox" value="'+k+'"'+(ops2Sel.has(k)?' checked':'')+'> '+esc(OPS[k].label)+'</label>').join("")
+    :'Сначала выберите операции в разделе 2.';
+}
+$("ops2List").addEventListener("change",event=>{
+  const field=event.target;
+  if(field.checked)ops2Sel.add(field.value);else ops2Sel.delete(field.value);
+  schedule();
+});
+$("doc2On").addEventListener("change",()=>{renderOps2();schedule();});
+
+let prevAnyBig=false;
+let manualStay=false;
+opsBox.addEventListener("input",e=>{
+  const el=e.target;
+  if(el.dataset.o&&el.type==="text"){const k=el.dataset.k;optVals[k]=optVals[k]||{};optVals[k][el.dataset.o]=el.value;schedule();}
+});
+opsBox.addEventListener("change",e=>{
+  const el=e.target;
+  if(el.dataset.o){   /* параметр операции */
+    const k=el.dataset.k; optVals[k]=optVals[k]||{};
+    optVals[k][el.dataset.o]=el.type==="checkbox"?el.checked:el.value;
+    schedule(); return;
   }
-  sectionBodies.labs.replaceChildren(box('grid',config('height','Рост, см','number'),config('weight','Вес, кг','number'),
-    config('blood','Группа крови','select',{choices:[['',''],...['0 (I)','A (II)','B (III)','AB (IV)'].flatMap(x => ['Rh+','Rh−'].map(r => [x+' '+r,x+' '+r]))]})),
-    vitals,node('p','hint','Начальные значения перенесены из старой формы. В документы идут изменённые значения или значения, применённые после сверки.'),
-    button('Применить показатели после сверки',() => {
-      Object.values(current.vitals).flat().forEach(item => { item.applied = !!str(item.value); });
-      refreshDocuments();
-    }),details('Отдельные результаты обследования',box('case-body stack',...fieldList(LAB_FIELDS))),config('labs','Результаты обследования одним текстом','textarea',{id:'labs',placeholder:'Вставьте готовые результаты из буфера'}));
-}
-function renderTeam() {
-  const gate = (key,label,update) => check(label,current[key],on => {
-    current[key] = on;
-    if (update) update(on);
-    if (current.mode === 'hist') renderStay();
-    renderTeam();
-    refreshDocuments();
-  });
-  const roles = current.mode === 'exam' ? ['surgeon'] : ['surgeon','assistant','anesthetist','nurse','anesthesiaNurse'];
-  if (current.mode === 'hist' && current.secondOn) roles.push('second','secondAssistant');
-  if (current.mode === 'hist' && current.externalOn) roles.push('external','externalAssistant');
-  const fields = roles.map(role => {
-    const record = current.team[role];
-    const choices = profile.staff.filter(p => p.role === role || p.role === 'surgeon' && ['second','external'].includes(role) ||
-      p.role === 'assistant' && ['secondAssistant','externalAssistant'].includes(role));
-    const picker = choices.length && input('Из справочника',record.id,id => {
-      const person = choices.find(p => p.id === id);
-      if (person) Object.assign(record,{id,name:person.name,position:person.position,phone:person.phone});
-      else record.id = '';
-      renderTeam();
-      refreshDocuments();
-    },'select',{choices:[['','Ручной ввод'],...choices.map(p => [p.id,p.name])]});
-    return details(ROLES[role],box('case-body stack',picker,...Object.entries({name:'ФИО',position:'Должность',phone:'Телефон',signature:'Подпись'})
-      .map(([key,label]) => ['assistant','anesthetist','nurse','anesthesiaNurse','secondAssistant','external','externalAssistant'].includes(role) && key === 'phone' ? null :
-        input(label,record[key],value => { record[key] = value; refreshDocuments(); }))
-    ),'case-card',role === 'surgeon');
-  });
-  const secondOps = current.secondOn && current.mode === 'hist' ? box('stack',node('h4','','Операции второго врача'),
-    ...caseOperations(current,profile).map(op => check(op.name,current.secondOps.has(op.id),on => {
-      if (on) current.secondOps.add(op.id); else current.secondOps.delete(op.id);
-      refreshDocuments();
-    }))) : null;
-  sectionBodies.team.replaceChildren(...fields, ...(current.mode === 'hist' ? [
-    gate('secondOn','Добавить второго хирурга'), ...(secondOps ? [secondOps] : []),
-    gate('externalOn','Добавить нештатного хирурга',on => setInQueue('@external',on)),
-    ...(current.externalOn ? [box('stack',
-      config('externalOp','Название операции','text',{update:updateQueueLabels}),
-      config('externalCode','Код вмешательства'),config('externalDuration','Продолжительность, мин','number',{update:updateTimeHints}),
-      ...fieldList({externalDiagnosis:'Диагноз и код МКБ',externalComplaint:'Жалобы',externalLocal:'Локальный статус',externalStage:'Этап операции'},'textarea')
-    )] : [])
-  ] : []));
-}
-function renderPrescriptions() {
-  const host = sectionBodies.rec;
-  if (!host || current.mode !== 'hist') return;
-  const selected = caseOperations(current,profile);
-  const choices = [['','Для случая'],...selected.map(op => [op.id,op.name])];
-  if (current.externalOn) choices.push(['@external',current.externalOp || 'Операция нештатного хирурга']);
-  const suggestions = [];
-  for (const set of profile.sets) {
-    for (const op of selected.filter(o => set.operations.includes(o.id))) {
-      suggestions.push(button(set.name + ' · ' + op.label,() => {
-        set.items.forEach(text => current.prescriptions.push({id:uid(),op:op.id,text,audience:''}));
-        renderPrescriptions();
-        refreshDocuments();
-      },'chip'));
-    }
+  if(el.closest("#lipoZones")){onOpsChange();return;}
+  if(el.matches("label.op > input")){
+    if(el.checked){ if(!operationQueue.includes(el.value))operationQueue.push(el.value); }
+    else removeFromQueue(el.value);
+    onOpsChange();
   }
-  const cards = current.prescriptions.filter(item => choices.some(([id]) => id === item.op)).map(item => {
-    const audience = input('Экземпляр',item.audience,value => {
-      item.audience = value; refreshDocuments();
-    },'select',{choices:[['','Выбрать'],['history','В историю'],['patient','Пациенту'],['both','В оба']]});
-    const text = input('Текст назначения',item.text,value => { item.text = value; refreshDocuments(); },'textarea');
-    const op = input('Операция',item.op,value => { item.op = value; refreshDocuments(); },'select',{choices});
-    return details(str(item.text).split('\n')[0] || 'Новое назначение',box('case-body stack',text,op,audience,
-      button('Убрать назначение',() => {
-        current.prescriptions = current.prescriptions.filter(x => x.id !== item.id);
-        renderPrescriptions();
-        refreshDocuments();
-      })
-    ),'case-card',true);
-  });
-  host.replaceChildren(...(suggestions.length ? [box('chips',...suggestions)] : []),...cards,
-    button('Добавить назначение',() => {
-      current.prescriptions.push({id:uid(),op:'',text:'',audience:''});
-      renderPrescriptions();
-    },'chip'));
+});
+function onOpsChange(){
+  const anyBig=selKeys().some(isBigKey);
+  if(anyBig&&!prevAnyBig&&!manualStay)$("overnight").checked=true;
+  prevAnyBig=anyBig;
+  updateDischDefault();updatePanels();renderOpts();renderOps2();
+  renderRecommendations();
+  schedule();
 }
-function renderExams(openId) {
-  const host = sectionBodies.exam;
-  const open = new Set([...host.querySelectorAll('details[data-exam][open]')].map(el => el.dataset.exam));
-  const zones = Object.keys(EXAM_AREAS);
-  const labels = {eyes:'Веки',face:'Лицо и шея',nose:'Нос',jaw:'Челюсть',breast:'Молочные железы',body:'Тело',ear:'Уши',intim:'Интимная область',skin:'Кожа'};
-  const cards = current.exams.map((exam,i) => {
-    const update = (key,value,rebuild=false) => {
-      exam[key] = value;
-      if (rebuild) renderExams(exam.id);
-      refreshDocuments();
-    };
-    const examInput = (key,label,type,opts) => input(label,exam[key],value => update(key,value,!!opts?.rebuild),type,opts);
-    const fields = Object.entries(EXAM_FIELDS).filter(([key]) => exam.type !== 'noshow' || key === 'concl').map(([key,label]) => {
-      const chips = EXAM_CHIPS.filter(chip => chip.f === key && (chip.z === 'all' || !exam.zone || chip.z?.includes(exam.zone) || exam.chips.has(chip.id)));
-      const choices = chips.map(chip => {
-        const text = chip.t.replace(/\{([^|{}]+)\|([^{}]+)\}/g,'$1');
-        const el = button(text,() => {
-          if (exam.chips.has(chip.id)) exam.chips.delete(chip.id); else exam.chips.add(chip.id);
-          el.setAttribute('aria-pressed',exam.chips.has(chip.id));
-          refreshDocuments();
-        },'chip');
-        el.setAttribute('aria-pressed',exam.chips.has(chip.id));
-        return el;
-      });
-      return box('stack',examInput(key,label,'textarea'), choices.length ? details('Формулировки',box('case-body chips',...choices)) : null);
-    });
-    const card = details('Осмотр ' + (i+1),box('case-body stack',
-      examInput('type','Тип осмотра','select',{choices:EXAM_TYPES,rebuild:true}),
-      box('grid',examInput('date','Дата осмотра','date'),examInput('time','Время осмотра','time')),
-      ...(exam.type !== 'noshow' ? [box('grid',examInput('zone','Зона','select',{choices:[['',''],...zones.map(z => [z,labels[z] || z])],rebuild:true}),
-        examInput('area','Область','select',{choices:[['',''],...(EXAM_AREAS[exam.zone] || []).map(a => [a.id,a.label])]}),
-        examInput('side','Сторона','select',{choices:[['both','Обе стороны'],['r','Правая'],['l','Левая']]}))] : []),
-      ...fields,box('grid',examInput('nextDate','Дата следующего осмотра','date'),examInput('nextTime','Время следующего осмотра','time')),
-      button('Убрать осмотр',() => { current.exams = current.exams.filter(x => x !== exam); renderExams(); refreshDocuments(); })
-    ),'case-card',openId ? exam.id === openId : open.size ? open.has(exam.id) : i === 0);
-    card.dataset.exam = exam.id;
-    return card;
-  });
-  host.replaceChildren(config('examOperationDate','Дата операции','date'),config('examLife','Анамнез жизни для осмотра','textarea'),...cards,
-    button('Следующий осмотр',() => {
-      const exam = newExam(current.exams.at(-1));
-      current.exams.push(exam);
-      renderExams(exam.id);
-      refreshDocuments();
-    }));
-}
-function showDocuments() {
-  const host = $('sheets');
-  const nav = $('doc-nav');
-  if (!model.length) {
-    host.replaceChildren(node('p','empty',current.mode === 'hist' ? 'Выберите операции, чтобы собрать историю болезни' : 'Добавьте осмотр'));
-    nav.replaceChildren();
-    return;
-  }
-  if (host.firstElementChild?.classList.contains('empty')) host.replaceChildren();
-  const oldPages = new Map([...host.children].map(el => [el.dataset.id,el]));
-  const oldButtons = new Map([...nav.children].map(el => [el.dataset.id,el]));
-  model.forEach((doc,index) => {
-    const sheet = oldPages.get(doc.id) || node('article','sheet');
-    const heading = sheet.querySelector('h3') || node('h3');
-    const body = sheet.querySelector('.docbody') || box('docbody');
-    if (!sheet.hasChildNodes()) sheet.append(heading,body);
-    if (heading.textContent !== doc.title) heading.textContent = doc.title;
-    sheet.dataset.id = doc.id;
-    let logo = body.querySelector('img');
-    if (doc.logo) {
-      if (!logo) {
-        logo = node('img');
-        logo.alt = 'Логотип';
-        body.prepend(logo);
-      }
-      if (logo.getAttribute('src') !== doc.logo) logo.src = doc.logo;
-    } else if (logo) logo.remove();
-    const oldRows = new Map([...body.querySelectorAll('p')].map(el => [el.dataset.key,el]));
-    let position = doc.logo ? 1 : 0;
-    for (const row of doc.rows) {
-      const line = oldRows.get(row.key) || node('p');
-      line.dataset.key = row.key;
-      line.className = row.style;
-      if (!line.hasAttribute('contenteditable')) {
-        line.contentEditable = 'plaintext-only';
-        line.setAttribute('aria-label','Строка документа');
-      }
-      if (line !== document.activeElement && line.textContent !== row.text) line.textContent = row.text;
-      if (body.children[position] !== line) body.insertBefore(line,body.children[position] || null);
-      oldRows.delete(row.key);
-      position++;
-    }
-    oldRows.forEach(el => el.remove());
-    if (host.children[index] !== sheet) host.insertBefore(sheet,host.children[index] || null);
-    oldPages.delete(doc.id);
-    const link = oldButtons.get(doc.id) || button(doc.title,() => sheet.scrollIntoView({block:'start'}));
-    if (link.textContent !== doc.title) link.textContent = doc.title;
-    link.dataset.id = doc.id;
-    if (nav.children[index] !== link) nav.insertBefore(link,nav.children[index] || null);
-    oldButtons.delete(doc.id);
-  });
-  oldPages.forEach(el => el.remove());
-  oldButtons.forEach(el => el.remove());
-}
-function refreshDocuments() {
-  model = buildDocuments(current,profile);
-  for (const doc of model) {
-    const edits = documentEdits.get(doc.id);
-    if (edits) for (const row of doc.rows) if (edits.has(row.key)) row.text = edits.get(row.key);
-  }
-  showDocuments();
-  $('download-word').disabled = !model.length;
-  $('doc-status').textContent = model.length ? model.length + ' · Текст можно править на листе' : '';
-}
-function switchMode(mode) {
-  if (current.mode === mode) return;
-  current.mode = mode;
-  if (mode === 'exam' && !current.exams.length) current.exams.push(newExam());
-  renderForm();
-  refreshDocuments();
-}
-function start() {
-  pristineHTML = '<!doctype html>\n' + document.documentElement.outerHTML;
-  initProfiles();
-  $('history-mode').onclick = () => switchMode('hist');
-  $('exam-mode').onclick = () => switchMode('exam');
-  $('settings-open').onclick = openSettings;
-  $('settings').addEventListener('close',() => {
-    renderForm();
-    refreshDocuments();
-  });
-  $('new-case').onclick = () => {
-    current = newCase(current.mode);
-    documentEdits = new Map();
-    query = '';
-    opGroups = new Map();
-    renderForm(true);
-    refreshDocuments();
+$("overnight").addEventListener("change",()=>{manualStay=true;updateDischDefault();updatePanels();});
+$("consult").addEventListener("change",updatePanels);
+$("tDisch").addEventListener("input",()=>{$("tDisch").dataset.dirty="1";});
+
+const val=id=>$(id).value.trim();
+function collect(){
+  const sel=selKeys();
+  const fio=val("fio");
+  const dop=$("dop").value?new Date($("dop").value+"T00:00:00"):new Date(new Date().setHours(0,0,0,0));
+  const overnight=$("overnight").checked;
+  let anest=$("anest").value;
+  if(anest==="auto")anest=sel.some(isBigKey)?"eth":"lma";
+  const c={
+    sel, fio, fioText:fio||FIO_BLANK, card:val("card"),
+    dob:$("dob").value?new Date($("dob").value+"T00:00:00"):null, dop,
+    sex:detectSex(fio,$("sex").value),
+    blood:$("blood").value, height:val("height"), weight:val("weight"),
+    allergy:val("allergy")||"отрицает", habits:val("habits")||"отрицает", past:val("past")||"простудные, детские инфекции",
+    therapy:val("therapy")||"отрицает", heredity:val("heredity")||"не отягощена", implHist:val("implHist")||"отрицает",
+    concom:oneLine($("concom").value)||"нет", compl:val("compl")||"нет",
+    anamnesis:val("anamnesis"), labs:val("labs"),
+    anest, A:ANEST[anest],
+    overnight, nights:overnight?Math.min(7,Math.max(1,parseInt($("nights").value,10)||1)):0,
+    opStart:$("tOpStart").value, opEnd:$("tOpEnd").value||"",
+    tPrimary:$("tPrimary").value, tPreop:$("tPreop").value,
+    tEve:$("tEve").value, tMor:$("tMor").value, tDay:$("tDay").value,
+    tDisch:$("tDisch").value,
+    consult:$("consult").checked, dConsult:$("dConsult").value?new Date($("dConsult").value+"T00:00:00"):null,
+    bloodLoss:val("bloodLoss")||"минимальная", phone:val("phone"),
+    primaryDiagnosis:val("primaryDiagnosis"),
+    doctor:val("doctor")||BLANK, position:val("position")||"Врач - пластический хирург",
+    doc2:$("doc2On").checked?{name:val("doctor2")||BLANK,position:val("position2")||"Врач - пластический хирург",phone:val("phone2"),assistant:val("assistant2")}:null,
+    ops2:ops2Sel,
+    dConsult2:$("dConsult2").value?new Date($("dConsult2").value+"T00:00:00"):null,
+    assistant:val("assistant")||"------", nurse:val("nurse")||BLANK, anesth:val("anesth")||BLANK, anesNurse:val("anesNurse")||BLANK,
+    impl:{brand:val("implBrand"),vol:val("implVol"),ref:val("implRef"),snR:val("implSnR"),snL:val("implSnL")},
+    chronic:val("chronic")||"отрицает",
+    vit:{adm:{HR:val("hrAdm"),BP:val("bpAdm"),T:val("tAdm")},
+         post:{HR:val("hrPost"),BP:val("bpPost"),T:val("tPost")},
+         disch:{HR:val("hrDis"),BP:val("bpDis"),T:val("tDis")}},
+    lipoInf:val("lipoInf"), lipoAsp:val("lipoAsp"), lipoZones:lipoCard()?.checked?lipoZoneIds().map(id=>LIPO_ZONE_BY_ID[id]):[]
   };
-  $('sheets').addEventListener('input',event => {
-    const line = event.target.closest('p[contenteditable]');
-    if (!line) return;
-    const id = line.closest('.sheet').dataset.id;
-    if (!documentEdits.has(id)) documentEdits.set(id,new Map());
-    const text = line.innerText;
-    documentEdits.get(id).set(line.dataset.key,text);
-    const row = model.find(doc => doc.id === id)?.rows.find(item => item.key === line.dataset.key);
-    if (row) row.text = text;
-  });
-  $('download-word').onclick = () => {
-    if (model.length) download(wordBlob(model),'МИС Local.docx');
-  };
-  renderForm(true);
-  refreshDocuments();
+  c.ext=extOn?{name:val("extName")||BLANK,position:val("extPos")||"Врач",op:val("extOp"),code:val("extCode"),
+    dur:Math.max(0,parseInt($("extDur").value,10)||60),asst:val("extAsst"),diag:oneLine($("extDiag").value),
+    complaint:val("extComplaint"),local:oneLine($("extLocal").value),proto:$("extProto").value}:null;
+  c.doctors=[{name:c.doctor,position:c.position,phone:c.phone}].concat(c.doc2?[c.doc2]:[]);
+  if(c.ext){c.extDoc={name:c.ext.name,position:c.ext.position,phone:val("extPhone")};c.doctors.push(c.extDoc);}
+  return c;
 }
+
+function joinRu(arr){return arr.length<2?arr.join(""):arr.slice(0,-1).join(", ")+" и "+arr[arr.length-1];}
+function implText(c){
+  const i=c.impl;
+  return (i.brand||BLANK)+" "+(i.vol||"___")+" cc"+(i.ref?" REF "+i.ref:"")+" SN "+(i.snR||BLANK)+" (правый), SN "+(i.snL||BLANK)+" (левый)";
+}
+function lipoOp(c,zones){
+  const hasObl=z=>/област/.test(z.gen.replace(/\(.*?\)/g,""));
+  const sorted=zones.filter(z=>!hasObl(z)).concat(zones.filter(hasObl));
+  const Z=joinRu(sorted.map(z=>z.gen)), allObl=hasObl(sorted[0]);
+  const IN_Z=(allObl?"в ":"в области ")+Z, OF_Z=(allObl?"":"области ")+Z;
+  const sub=s=>s.replace(/\{IN_Z\}/g,IN_Z).replace(/\{OF_Z\}/g,OF_Z);
+  const back=zones.some(z=>z.back), front=zones.some(z=>!z.back), face=zones.some(z=>z.face), body=zones.some(z=>!z.face);
+  const pos=back&&front?"на животе, затем на спине":(back?"на животе":"на спине");
+  const o=Object.assign({},OPS.lipo,{key:"lipo",dur:zones.reduce((m,z)=>m+(z.dur||30),0),
+    name:sub(OPS.lipo.name),complaint:sub(OPS.lipo.complaint),local:sub(OPS.lipo.local),diag:sub(OPS.lipo.diag),
+    position:sub(OPS.lipo.position).replace("{POS}",pos),
+    protocol:sub(OPS.lipo.protocol).replace("{INF}",c.lipoInf||"____").replace("{ASP}",c.lipoAsp||"____"),
+    abdomen:zones.some(z=>z.abd)});
+  if(o.code===START_OPS.lipo.code)o.code=(body?["A16.01.034.001"]:[]).concat(face?["A16.30.058.008"]:[]).join(", ");
+  o.short="липосакция "+Z;
+  if(face&&OPS.lipo.protocol===START_OPS.lipo.protocol)o.protocol=o.protocol.replace("Компрессионное белье.",body?"Компрессионное белье, круговая компрессионная повязка на шейно-подбородочную область.":"Круговая компрессионная повязка.");
+  if(face){
+
+    o.tail=body?"повязки сухие, компрессионное белье, компрессионная повязка на шейно-подбородочной области":"компрессионная повязка на шейно-подбородочной области сухая";
+  }
+  if(!body){o.zone="face";
+    if(OPS.lipo.complaint===START_OPS.lipo.complaint)o.complaint="эстетический дискомфорт от избытков подкожно-жировой клетчатки "+IN_Z;}
+  return o;
+}
+function opList(c){
+  return operationQueue.flatMap(key=>{
+    if(key==="external"){
+      if(!c.ext)return [];
+      return [{key,ext:true,label:c.ext.op||"Нештатная операция",name:c.ext.op||BLANK,
+        code:c.ext.code,dur:c.ext.dur,complaint:c.ext.complaint,local:c.ext.local,diag:c.ext.diag,
+        protocolText:c.ext.proto,zone:"ext"}];
+    }
+    if(!c.sel.includes(key))return [];
+    const entry=OPS[key], original=START_OPS[key];
+    const op=key==="lipo"?lipoOp(c,c.lipoZones):{...entry,key};
+    if(VARIANTS[key]?.apply&&original){
+      const variant={...original};
+      VARIANTS[key].apply(variant,optOf(key));
+      for(const field of ["name","complaint","local","diag","protocol","tail"]){
+        if(op[field]===original[field])op[field]=variant[field];
+      }
+    }
+    const interpolate=text=>String(text||"").replaceAll("{pat}",c.sex==="m"?"пациента":"пациентки").replaceAll("{IMPL}",implText(c));
+    op.position=interpolate(op.position);
+    op.protocolText=interpolate(op.protocol).replaceAll("{HARVEST}",op.harvest||"");
+    return [op];
+  });
+}
+let toastTimer=null;
+function toast(msg,kind){
+  const t=$("toast");t.textContent=msg;t.className="show "+(kind||"ok");
+  clearTimeout(toastTimer);toastTimer=setTimeout(()=>{t.className="";},2800);
+}
+function setStatus(msg){$("status").textContent=msg||"";}
+const plural=(n,a,b,c)=>{const x=n%10,y=n%100;return x===1&&y!==11?a:(x>=2&&x<=4&&(y<12||y>14)?b:c);};
+const durText=m=>((m>=60?Math.floor(m/60)+" ч ":"")+(m%60?m%60+" мин":"")).trim();
+function setMeta(id,text,on){const el=$(id);el.textContent=text;el.classList.toggle("on",!!on);}
+const docCount=c=>(c.consult?c.parts.length:0)+3+(c.overnight?1+c.nights:1)+2;
+function updateHints(){
+  const {c,ops}=prepare();
+  renderSelChips();renderScen();
+  $("timeAdj").textContent=timeHint(c,ops);
+  $("anamFields").classList.toggle("dim",!!c.anamnesis);
+  $("hAnamPaste").textContent=c.anamnesis?"вставлен - заменяет поля ниже":"";
+  $("hLabsPaste").textContent=c.labs?"вставлены":"";
+  const age=c.dob?ageAt(c.dob,c.dop):null;
+  $("hAge").textContent=age!==null&&age>=0&&age<130?age+" "+yearsWord(age):"";
+  $("hSex").textContent=c.fio&&$("sex").value==="auto"?(c.sex==="m"?"муж.":"жен.")+" - по ФИО":"";
+  const hh=parseFloat(c.height)/100,w=parseFloat(c.weight);
+  $("hBmi").textContent=hh>0&&w>0?"ИМТ "+(w/hh/hh).toFixed(1).replace(".",","):"";
+  $("hAnest").textContent=$("anest").value==="auto"&&c.sel.length?"→ "+(c.anest==="eth"?"КЭТН":"ЛМА"):"";
+  const n=ops.length, ot=opTimes(c,ops), dc=docCount(c);
+  $("hOpEnd").textContent=c.opEnd||!n?"":"авто "+minToHM(ot.e);
+  $("opSummary").innerHTML=n
+    ?'<b>'+n+' '+plural(n,"позиция","позиции","позиций")+'</b> · ≈ '+durText(ot.dur)+' · '+(c.overnight?c.nights+' '+plural(c.nights,"ночь","ночи","ночей"):'одним днём')+' · '+dc+' док.'
+    :'Выберите хотя бы одну операцию';
+  setMeta("mPatient",c.fio?(c.fio.split(/\s+/)[0]+(age!==null&&age>=0?", "+age:"")):"не заполнено",!!c.fio);
+  setMeta("mOps",n?n+" · "+(c.overnight?"ночь":"1 день"):"не выбрано",n>0);
+  const anamCustom=!!c.anamnesis||c.chronic!=="отрицает"||c.allergy!=="отрицает"||c.concom!=="нет"||c.compl!=="нет"||c.therapy!=="отрицает";
+  setMeta("mAnam",anamCustom?"изменено":"по умолчанию",anamCustom);
+  setMeta("mTime",minToHM(ot.s)+"-"+minToHM(ot.e)+(c.consult?" · +приём":""),false);
+  const count=caseRecommendations.length;
+  setMeta("mRec",count?String(count):"",count>0);
+  setMeta("mExam",c.labs?"анализы вставлены":"анализы не вставлены",!!c.labs);
+  setMeta("mTeam",c.doctors.map(d=>d.name.split(" ")[0]).join(" + "),c.doctors.length>1);
+  $("l_diag1").textContent=c.doc2?"Диагноз - операции врача 1":"Диагноз";
+  $("l_local1").textContent=c.doc2?"Локальный статус - операции врача 1":"Локальный статус";
+  if(mode==="exam"){$("l_diag1").textContent="Диагноз";
+    setMeta("mExams",exams.length+" "+plural(exams.length,"осмотр","осмотра","осмотров"),exams.length>0);}
+  return {c,ops};
+}
+const SHORT_NAMES=[[/^Осмотр (\d\d\.\d\d)\.\d\d( \(неявка\))?/,"Осмотр · $1$2"],[/^Первичный приём.* - (\S+).*/,"Приём · $1"],[/^Первичный приём/,"Приём"],[/^Первичный осмотр/,"Первичный осмотр"],[/^Предоперац/,"Предоперационный"],[/^Протокол/,"Протокол"],
+  [/вечер/,"Осмотр · вечер"],[/утро (\d\d\.\d\d)/,"Осмотр · $1"],[/^Осмотр/,"Осмотр"],[/экземпляр 1/,"Выписка · история"],[/экземпляр 2/,"Выписка · пациенту"]];
+const shortName=t=>{const m=SHORT_NAMES.find(([re])=>re.test(t));return m?t.match(m[0])[0].replace(m[0],m[1]):t;};
+let spy=null;
+function buildNav(){
+  const nav=$("docnav");nav.innerHTML="";
+  if(spy)spy.disconnect();
+  const sheets=[...document.querySelectorAll("#docs .sheet")].filter(s=>s.querySelector(".doctag"));
+  const chips=sheets.map((s,i)=>{
+    s.id="doc-"+(i+1);
+    const b=document.createElement("button");b.type="button";b.className="navchip"+(i===0?" active":"");
+    b.innerHTML='<span class="n">'+(i+1)+'</span>'+esc(shortName(s.dataset.title||""));
+    b.title=s.dataset.title||"";
+    b.addEventListener("click",()=>s.scrollIntoView({behavior:"smooth",block:"start"}));
+    nav.appendChild(b);return b;
+  });
+  spy=new IntersectionObserver(es=>{
+    es.forEach(e=>{if(e.isIntersecting){const i=sheets.indexOf(e.target);chips.forEach((c,j)=>c.classList.toggle("active",j===i));
+      chips[i]&&chips[i].scrollIntoView({block:"nearest",inline:"nearest"});}});
+  },{root:$("main"),rootMargin:"-25% 0px -65% 0px"});
+  sheets.forEach(s=>spy.observe(s));
+}
+
+function generate(){
+  const {c,ops}=updateHints();
+  if(mode==="exam")return showParts(exams.map((ex,i)=>buildExamDoc(c,ops,ex,i,exams[i-1])));
+  if(!ops.length)return showParts([]);
+  showParts((c.consult?buildConsults(c):[]).concat([buildPrimary(c,ops),buildPreop(c,ops),buildProtocol(c,ops)],
+    buildExams(c,ops),[buildDischarge(c,ops,1),buildDischarge(c,ops,2)]));
+}
+function schedule(){ generate(); }
+const INPUT_IDS=["fio","card","dob","dop","sex","blood","height","weight","allergy","habits","past","therapy","heredity","implHist","concom","compl","anamnesis","labs",
+ "anest","overnight","nights","implBrand","implVol","implRef","implSnR","implSnL","lipoInf","lipoAsp","chronic","hrAdm","bpAdm","tAdm","hrPost","bpPost","tPost","hrDis","bpDis","tDis",
+ "tOpStart","tOpEnd","tPrimary","tPreop","tEve","tMor","tDay","tDisch","consult","dConsult",
+ "bloodLoss","phone","primaryDiagnosis","doctor","assistant","position","nurse","anesth","anesNurse",
+ "doctor2","position2","phone2","assistant2","dConsult2",
+ "extName","extPos","extPhone","extOp","extCode","extDur","extAsst","extDiag","extComplaint","extLocal","extProto"];
+INPUT_IDS.forEach(id=>{$(id).addEventListener("input",schedule);$(id).addEventListener("change",schedule);});
+function regenerate(){ generate(); }
+$("gen").addEventListener("click",regenerate);
+$("togglePanel").addEventListener("click",()=>document.body.classList.toggle("collapsed"));
+
+function pasteInto(id,okMsg){
+  return async()=>{
+    try{
+      const txt=(await navigator.clipboard.readText()).trim();
+      if(!txt){toast("Буфер обмена пуст","warn");return;}
+      $(id).value=txt; schedule(); toast(okMsg);
+    }catch(e){
+      $(id).focus(); toast("Браузер не дал прочитать буфер - нажмите Ctrl+V в поле","warn");
+    }
+  };
+}
+$("pasteAnam").addEventListener("click",pasteInto("anamnesis","Анамнез вставлен"));
+$("pasteLabs").addEventListener("click",pasteInto("labs","Результаты обследования вставлены"));
+$("clearAnam").addEventListener("click",()=>{$("anamnesis").value="";schedule();$("anamnesis").focus();});
+$("clearLabs").addEventListener("click",()=>{$("labs").value="";schedule();$("labs").focus();});
+
+const PATIENT_DEFAULTS={fio:"",card:"",dob:"",height:"",weight:"",anamnesis:"",labs:"",tOpEnd:"",
+  extName:"",extPos:"",extPhone:"",extOp:"",extCode:"",extDur:"60",extAsst:"",extDiag:"",extComplaint:"",extLocal:"",extProto:"",primaryDiagnosis:"",
+  implVol:"",implRef:"",implSnR:"",implSnL:"",lipoInf:"",lipoAsp:"",dConsult:"",
+  blood:"",sex:"auto",allergy:"отрицает",habits:"отрицает",past:"простудные, детские инфекции",therapy:"отрицает",
+  heredity:"не отягощена",implHist:"отрицает",concom:"нет",compl:"нет",bloodLoss:"минимальная",chronic:"отрицает",
+  hrAdm:"76",bpAdm:"120/70",tAdm:"36,6",hrPost:"72",bpPost:"100/60",tPost:"36,6",hrDis:"72",bpDis:"105/60",tDis:"36,6",
+  dConsult2:"",nights:"1",anest:"auto",opFilter:""};
+$("newPatient").addEventListener("click",()=>{
+  Object.entries(PATIENT_DEFAULTS).forEach(([id,v])=>$(id).value=v);
+  document.querySelectorAll("#ops input,#lipoZones input").forEach(i=>i.checked=false);
+  operationQueue.length=0; documentEdits.clear(); protocolEdits.clear();
+  Object.keys(optVals).forEach(k=>delete optVals[k]); ops2Sel.clear();
+  ["overnight","consult","doc2On"].forEach(id=>$(id).checked=false);
+  delete $("tDisch").dataset.dirty; prevAnyBig=false; manualStay=false;
+  clearAutoEdits(); extOn=false; renderExt(); caseRecommendations.length=0; renderRecommendations();
+  $("exOpDate").value=""; exams=mode==="exam"?[newExam()]:[]; if(mode==="exam")renderExams();
+  $("opFilter").dispatchEvent(new Event("input"));
+  onOpsChange();
+  $("dop").value=localISO(new Date());
+  Object.entries(DEFAULT_TIMES).forEach(([id,value])=>$(id).value=value);
+  generate();
+  $("fio").closest("details").open=true;$("fio").focus();
+  toast("Форма очищена - новый пациент");
+});
+
+document.addEventListener("keydown",e=>{
+  if(!(e.ctrlKey||e.metaKey))return;
+  if(e.key==="Enter"){e.preventDefault();regenerate();}
+  else if(e.code==="KeyS"){e.preventDefault();$("docxBtn").click();}
+});
+
+const THEME_KEY="mis-local.legacy.theme";
+function applyTheme(t){
+  document.documentElement.dataset.theme=t;
+  document.querySelectorAll(".sw").forEach(s=>s.classList.toggle("on",s.dataset.t===t));
+}
+document.querySelectorAll(".sw").forEach(s=>s.addEventListener("click",()=>{
+  applyTheme(s.dataset.t);try{localStorage.setItem(THEME_KEY,s.dataset.t);}catch(e){}
+}));
+(()=>{let t="ocean";try{t=localStorage.getItem(THEME_KEY)||t;}catch(e){}applyTheme(t);})();
+const SCEN={night:{overnight:true,anest:"auto"},day:{overnight:false,anest:"auto"},local:{overnight:false,anest:"local"}};
+$("scen").addEventListener("click",e=>{
+  const b=e.target.closest("button[data-sc]"); if(!b)return;
+  const v=SCEN[b.dataset.sc];
+  manualStay=true; $("overnight").checked=v.overnight; $("anest").value=v.anest;
+  updateDischDefault(); updatePanels(); schedule();
+});
+function renderScen(){
+  const ov=$("overnight").checked, an=$("anest").value;
+  const cur=an==="local"&&!ov?"local":(ov?"night":"day");
+  document.querySelectorAll("#scen button").forEach(b=>b.classList.toggle("on",b.dataset.sc===cur));
+}
+
+const SEC_STEPS=[["secPatient",1,1],["secOps",2,2],["secExam",0,3],["secHosp",3,0],["secAnam",4,4],["secLabs",5,0],["secRec",6,0],["secTeam",7,5]];
+function setMode(m){
+  if(m===mode)return;
+  mode=m;
+  document.body.classList.toggle("mode-exam",m==="exam");
+  document.querySelectorAll("#modeSeg button").forEach(b=>b.classList.toggle("on",b.dataset.m===m));
+  SEC_STEPS.forEach(([id,h,x])=>{const s=$(id);if(s)s.querySelector(".step").textContent=String(m==="exam"?x:h);});
+  $("secTeam").querySelector(".sec-title").textContent=m==="exam"?"Врач":"Бригада";
+  if(m==="exam"){
+    if(!exams.length)exams=[newExam()];
+    if(!$("exOpDate").value&&$("dop").value&&$("dop").value!==localISO(new Date()))$("exOpDate").value=$("dop").value;
+    $("secExam").open=true; renderExams();
+  }
+  generate();
+}
+$("modeSeg").addEventListener("click",e=>{const b=e.target.closest("button[data-m]");if(b)setMode(b.dataset.m);});

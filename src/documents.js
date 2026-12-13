@@ -1,387 +1,347 @@
-const VITALS = {
-  adm: ['76', '120/70', '36,6'],
-  post: ['72', '100/60', '36,6'],
-  dis: ['72', '105/60', '36,6']
-};
-const LAB_FIELDS = {
-  cbc:'ОАК', urine:'ОАМ', coagulation:'Гемостазиограмма', chemistry:'Биохимический анализ крови',
-  serology:'Инфекционная серология', ecg:'ЭКГ', veins:'УЗИ вен', chest:'Флюорография', other:'Другие обследования'
-};
-const VITAL_LABELS = ['ЧСС', 'АД', 'Температура'];
-const ANESTHESIA = {eth: 'Общая, КЭТН', lma: 'Общая, ЛМА', local: 'Местная'};
-const ROLES = {
-  surgeon: 'Хирург', assistant: 'Ассистент', anesthetist: 'Анестезиолог',
-  nurse: 'Операционная сестра', anesthesiaNurse: 'Сестра-анестезист',
-  second: 'Второй хирург', secondAssistant: 'Ассистент второго хирурга',
-  external: 'Нештатный хирург', externalAssistant: 'Ассистент нештатного хирурга'
-};
-const ANAM_FIELDS = {
-  allergy: 'Аллергоанамнез', habits: 'Вредные привычки', past: 'Перенесенные заболевания',
-  therapy: 'Постоянная терапия', heredity: 'Наследственность', chronic: 'Хронические заболевания',
-  implantHistory: 'Имплантированные медицинские изделия в анамнезе'
-};
-const EXAM_FIELDS = {
-  compl: 'Жалобы', morbi: 'Анамнез заболевания', local: 'Локальный статус',
-  dx: 'Осложнения основного заболевания', done: 'Выполнено', rec: 'Рекомендовано', concl: 'Заключение'
-};
-const str = value => String(value ?? '').trim();
-const unique = items => [...new Set(items.map(str).filter(Boolean))];
-const upper = s => s ? s[0].toUpperCase() + s.slice(1) : '';
-const blank = '________';
-const localDate = date => [date.getFullYear(), String(date.getMonth()+1).padStart(2,'0'), String(date.getDate()).padStart(2,'0')].join('-');
-const dateText = date => date ? date.split('-').reverse().join('.') : '';
-function datePlus(date, days) {
-  if (!date) return '';
-  const d = new Date(date + 'T12:00:00');
-  d.setDate(d.getDate() + days);
-  return localDate(d);
-}
-function mins(time) {
-  const [h, m] = time.split(':').map(Number);
-  return h * 60 + m;
-}
-function clock(minutes) {
-  const toPair = n => String(n).padStart(2, '0');
-  return toPair(Math.floor(minutes / 60) % 24) + ':' + toPair(minutes % 60);
-}
-function locationAndImplants(op, c) {
-  const implant = [
-    c.implBrand, c.implVol && c.implVol + ' cc', c.implRef && 'REF ' + c.implRef,
-    c.implSnR && 'SN правый ' + c.implSnR, c.implSnL && 'SN левый ' + c.implSnL
-  ].filter(Boolean).join(', ');
-  return op.replaceAll('{IMPL}', implant || blank)
-    .replaceAll('{pat}', {f:'пациентки', m:'пациента'}[c.sex] || 'пациента');
-}
-function lipoVariant(op, c) {
-  const zones = LIPO_ZONES.flatMap(([, items]) => items).filter(z => c.zones.has(z.id));
-  if (!zones.length) return {...op, stage:'', position:'', prep:false, diagnosis:'', local:'', complaint:'', name:op.label, code:'', duration:0};
-  const body = zones.some(z => !z.face);
-  const face = zones.some(z => z.face);
-  const back = zones.some(z => z.back);
-  const front = zones.some(z => !z.back);
-  const sorted = [...zones].sort((a,b) => Number(a.gen.includes('области')) - Number(b.gen.includes('области')));
-  const gen = joinRu(sorted.map(z => z.gen));
-  const area = sorted[0].gen.includes('области') ? gen : 'области ' + gen;
-  const terms = {IN_Z:'в ' + area, OF_Z:area, POS:back && front ? 'на животе, затем на спине' : back ? 'на животе' : 'на спине', INF:c.lipoInf || blank, ASP:c.lipoAsp || blank};
-  const sub = s => s.replace(/\{([A-Z_]+)\}/g, (match, key) => terms[key] ?? match);
-  const value = {...op, duration:zones.reduce((sum,z) => sum + (z.dur || 30),0)};
-  for (const key of ['name','diagnosis','local','complaint','position','stage']) value[key] = sub(value[key]);
-  if (face && value.stage === sub(START_OPERATIONS.find(o => o.id === 'lipo').stage)) {
-    value.stage = value.stage.replace('Компрессионное белье.', body ?
-      'Компрессионное белье, круговая компрессионная повязка на шейно-подбородочную область.' :
-      'Круговая компрессионная повязка.');
+const anyOp=(ops,f)=>ops.some(f);
+function mergeLids(arr){
+  const out=[...arr];
+  for(let i=0;i<out.length;i++){
+    const m=out[i]&&out[i].match(/^(.*?)\s?верхних век$/);
+    if(!m)continue;
+    const pre=m[1]?m[1]+" ":"";
+    const j=out.findIndex((x,jj)=>jj!==i&&x===pre+"нижних век");
+    if(j>=0){out[i]=pre+"верхних и нижних век";out.splice(j,1);if(j<i)i--;}
   }
-  value.code = [body && 'A16.01.034.001', face && 'A16.30.058.008'].filter(Boolean).join(', ');
-  return value;
+  return out;
 }
-function resolveOperation(op, c) {
-  const variant = OP_VARIANTS[op.id];
-  const original = START_OPERATIONS.find(item => item.id === op.id);
-  let resolved = {...op};
-  if (variant && original) {
-    const values = {...Object.fromEntries(variant.opts.map(o => [o.id,o.def])), ...c.options[op.id]};
-    const edited = {...original, protocol:original.stage, diag:original.diagnosis};
-    variant.apply(edited, values);
-    for (const [key, result] of Object.entries({name:edited.name, diagnosis:edited.diag, local:edited.local, complaint:edited.complaint, stage:edited.protocol})) {
-      if (op[key] === original[key]) resolved[key] = result;
-    }
+function opNames(ops){return ops.map(o=>o.name).join(", ")||BLANK;}
+function opCodes(ops){return uniq(ops.flatMap(o=>o.code.split(/,\s*/)).filter(Boolean)).join(", ")||BLANK;}
+function joinComplaints(ops){
+  let arr=mergeLids(uniq(ops.map(o=>o.complaint)));
+  const AGE="эстетический дискомфорт от возрастных изменений ";
+  const ages=arr.filter(s=>s.startsWith(AGE)).map(s=>s.slice(AGE.length));
+  if(ages.length>1){
+    const merged=AGE+mergeLids(ages).join(", ");
+    const first=arr.findIndex(s=>s.startsWith(AGE));
+    arr=arr.filter(s=>!s.startsWith(AGE));arr.splice(first,0,merged);
   }
-  if (op.id === 'lipo') resolved = lipoVariant(resolved, c);
-  const harvest = c.options[op.id]?.omitHarvest ? '' : op.harvest;
-  if (harvest && op.harvestPrep && resolved.stage.includes('{HARVEST}')) resolved.prep = true;
-  resolved.stage = locationAndImplants(resolved.stage.replaceAll('{HARVEST}', harvest), c).trim();
-  resolved.position = locationAndImplants(resolved.position, c);
-  return resolved;
+  const ED="эстетический дискомфорт от ";
+  if(arr.length>1&&arr[0].startsWith(ED))arr=[arr[0]].concat(arr.slice(1).map(s=>s.startsWith(ED)?s.slice(ED.length):s));
+  return arr.join(", ")||"эстетический дискомфорт";
 }
-function caseOperations(c, profile) {
-  return c.queue.map(id => profile.operations.find(o => o.id === id))
-    .filter(op => op && (op.id !== 'lipo' || c.zones.size)).map(op => resolveOperation(op,c));
-}
-function diagnosis(ops) {
+function localText(ops){return uniq(ops.map(o=>o.local)).map((s,i)=>i?ucFirst(s):s).join(" ")||BLANK;}
+function diagText(ops){
   const groups = new Map(), plain = [];
-  for (const op of ops) {
-    for (const part of op.diagnosis.split(/[;\n]/).map(str).filter(Boolean)) {
-      const match = part.match(/^([A-ZА-Я]\d{2}(?:\.\d+)?)\s+(.+)$/i);
-      if (!match) { plain.push(part); continue; }
-      const code = match[1].toUpperCase();
-      if (!groups.has(code)) groups.set(code,[]);
-      groups.get(code).push(match[2].replace(/\.$/, ''));
-    }
+  for (const op of ops) for (const part of op.diag.split(/[;\n]/).map(s=>s.trim()).filter(Boolean)) {
+    const match = part.match(/^([A-ZА-Я]\d{2}(?:\.\d+)?)\s+(.+)$/i);
+    if (!match) { plain.push(part.replace(/\.$/,"")); continue; }
+    const code = match[1].toUpperCase();
+    if (!groups.has(code)) groups.set(code,[]);
+    groups.get(code).push(match[2].replace(/\.$/,""));
   }
-  return [...Array.from(groups, ([code, texts]) => code + ' ' + unique(texts).join('. ') + '.'), ...unique(plain)].join(' ');
+  return [...[...groups].map(([code,texts])=>code+" "+uniq(texts).join(". ")+"."),...uniq(plain).map(t=>t+".")].join(" ")||BLANK;
 }
-function protocol(c, ops, anesthesia) {
-  const lines = [];
-  const add = (id,text) => { if (text) lines.push([id,text]); };
-  add('intro', c.protocolIntro || [
-    anesthesia && 'Анестезия: ' + anesthesia + '.',
-    ops.some(o => o.prep) && 'Операционное поле трехкратно обработано растворами антисептиков.'
-  ].filter(Boolean).join(' '));
-  const face = ops.filter(o => o.shared === 'face-compression' && o.final);
-  const sourceDressings = ['Круговая компрессионная повязка.', 'Компрессионная асептическая повязка.'];
-  const compatible = face.every(o => sourceDressings.includes(o.final)) || unique(face.map(o => o.final)).length === 1;
-  const shared = c.mergeDressing && face.length > 1 && compatible;
-  for (const op of ops) {
-    if (ops.length > 1) {
-      const role = op.id === '@external' ? 'external' : c.secondOn && c.secondOps.has(op.id) ? 'second' : 'surgeon';
-      const name = c.secondOn || c.externalOn ? c.team[role].name : '';
-      add('heading-' + op.id, [upper(op.name),name].filter(Boolean).join(' · '));
-    }
-    add('stage-' + op.id, [op.position, upper(op.stage)].filter(Boolean).join(' '));
-    if (!(shared && face.includes(op))) add('dressing-' + op.id, op.final);
-  }
-  if (shared) add('shared-dressing', (face.find(o => o.id === 'smas') || face.find(o => o.id === 'endobrow') || face[0]).final);
-  add('final', c.protocolFinal);
-  return lines;
+function tails(ops){return uniq(ops.map(o=>o.tail).filter(Boolean)).join(", ");}
+function bloodLine(c){
+  if(!c.blood)return '<b>Группа крови</b> '+BLANK+'; <b>резус-принадлежность</b> '+BLANK+'; <b>антиген К1 системы Kell</b> ------';
+  const b=BLOOD_TXT[c.blood];
+  return '<b>Группа крови</b> '+b.group+'; <b>резус-принадлежность</b> '+b.rh+'; <b>антиген К1 системы Kell</b> ------';
 }
-function recommendations(c, audience) {
-  const ids = new Set([...c.queue, ...(c.externalOn ? ['@external'] : [])]);
-  return unique(c.prescriptions.filter(item => (!item.op || ids.has(item.op)) && [audience,'both'].includes(item.audience)).map(item => item.text));
-}
-function timeline(c) {
-  const nights = c.overnight ? Math.max(1, Math.min(7, Number.parseInt(c.nights,10) || 1)) : 0;
-  const days = nights ? [
-    {key:'eve', label:'Вечер дня операции', date:c.date, time:c.evening, vit:'post'},
-    ...Array.from({length:nights}, (_,i) => ({
-      key:'day-' + (i+1), label:'Утро, день ' + (i+2) + (i+1 === nights ? ', выписка' : ''),
-      date:datePlus(c.date,i+1), time:c.morning, vit:i+1 === nights ? 'dis' : 'post'
-    }))
-  ] : [{key:'same-day', label:'Однодневный осмотр', date:c.date, time:c.day, vit:'post'}];
-  return {nights, days:days.map(day => ({...day,...c.dayOverrides[day.key]})), dischargeDate:c.dischargeDate || datePlus(c.date,nights)};
-}
-function buildDocuments(c, profile) {
-  const ops = caseOperations(c,profile);
-  if (c.externalOn) {
-    const earlier = new Set(c.queue.slice(0,c.queue.indexOf('@external')));
-    ops.splice(ops.filter(op => earlier.has(op.id)).length,0,{
-    id:'@external', name:c.externalOp || 'Операция нештатного хирурга', diagnosis:c.externalDiagnosis,
-    stage:c.externalStage, code:c.externalCode, local:c.externalLocal, complaint:c.externalComplaint,
-    duration:Number(c.externalDuration) || 0
-    });
-  }
-  const anesthesia = c.anesthesia === 'auto' ?
-    (ops.length ? ANESTHESIA[ops.some(op => op.overnight) ? 'eth' : 'lma'] : '') : ANESTHESIA[c.anesthesia];
-  const names = list => list.map(o => o.name).join(', ');
-  const start = c.opStart;
-  const end = c.opEnd;
-  const endDate = c.opEndDate || (start && end && end < start ? datePlus(c.date,1) : c.date);
-  const timeStamp = (date,time) => [dateText(date),time].filter(Boolean).join(', ');
-  const docs = [];
-  function documentPage(id,title,date,time,role='surgeon',heading=title) {
-    const rows = [];
-    const add = (key,text,style='') => rows.push({key, text:String(text ?? ''), style});
-    const field = (key,label,value) => add(key,label + ': ' + (str(value) || blank));
-    profile.header.lines.forEach((line,i) => add('header-' + i,line,'header-line'));
-    add('title',heading.toUpperCase(),'title');
-    field('patient','Пациент',c.fio);
-    if (c.card) field('card','Карта',c.card);
-    if (c.dob) field('birth','Дата рождения',dateText(c.dob));
-    if (c.sex) field('sex','Пол',{f:'женский',m:'мужской'}[c.sex]);
-    if (date || time) add('date',timeStamp(date,time));
-    if (c.team[role].name) field('doctor','Врач',c.team[role].name);
-    docs.push({id,title,rows,logo:profile.header.logo});
-    return {add,field};
-  }
-  function sign(page, role, patient=false) {
-    const doctor = c.team[role];
-    page.field('signature-' + role,ROLES[role] + ', подпись', [doctor.name,doctor.position,doctor.signature || blank].filter(Boolean).join(', '));
-    if (patient && doctor.phone) page.field('phone-' + role,'Телефон врача',doctor.phone);
-  }
-  function anam(page, override='') {
-    if (override || c.anamnesis) page.field('anamnesis','Анамнез жизни',override || c.anamnesis);
-    else for (const [key,label] of Object.entries(ANAM_FIELDS)) page.field('anam-' + key,label,c[key]);
-  }
-  function labs(page) {
-    const individual = Object.entries(LAB_FIELDS).filter(([key]) => str(c[key]));
-    if (c.labs || !individual.length) page.field('labs','Результаты медицинского обследования',c.labs);
-    else for (const [key,label] of individual) page.field('lab-' + key,label,c[key]);
-  }
-  function measured(page, stage, key='vitals') {
-    const values = c.vitals[stage];
-    page.add(key,VITAL_LABELS.map((label,i) => label + ': ' + (values[i].applied ? (str(values[i].value) || blank) : blank)).join(' · '));
-  }
-  function dx(page,list,heading='Диагноз') {
-    page.field('diagnosis',heading,diagnosis(list));
-    if (c.primaryDiagnosis) page.field('primary-dx','Основное заболевание',c.primaryDiagnosis);
-    if (c.complications) page.field('complications','Осложнения основного заболевания',c.complications);
-    if (c.concomitant) page.field('concomitant','Сопутствующие заболевания',c.concomitant);
-  }
-  const complaints = list => c.complaints || unique(list.map(o => o.complaint)).join('; ');
-  const local = list => c.local || unique(list.map(o => o.local)).join(' ');
-  if (c.mode === 'exam') {
-    for (const exam of c.exams) {
-      const type = EXAM_TYPES.find(([id]) => id === exam.type)[1];
-      const page = documentPage(exam.id,'Осмотр ' + dateText(exam.date) + (exam.type === 'noshow' ? ' (неявка)' : ''),exam.date,exam.time,'surgeon',type);
-      if (exam.type !== 'noshow') {
-        page.field('operation','Операция',names(ops));
-        if (c.examOperationDate) page.field('operation-date','Дата операции',dateText(c.examOperationDate));
-        anam(page,c.examLife);
-        dx(page,ops);
-      }
-      for (const [key,label] of Object.entries(EXAM_FIELDS)) {
-        if (exam.type === 'noshow' && key !== 'concl') continue;
-        const chips = EXAM_CHIPS.filter(chip => chip.f === key && exam.chips.has(chip.id)).map(chip => chip.t
-          .replace(/\{([^|{}]+)\|([^{}]+)\}/g, (_,f,m) => c.sex === 'f' ? f : c.sex === 'm' ? m : 'Неявка пациента'));
-        const area = EXAM_AREAS[exam.zone]?.find(a => a.id === exam.area)?.[exam.side];
-        page.field('exam-' + key,label, [exam[key], key === 'local' && area && 'Область ' + area, ...chips].filter(Boolean).join('. ') ||
-          (key === 'concl' && exam.type === 'noshow' ? 'Неявка на осмотр' : ''));
-      }
-      if (exam.nextDate || exam.nextTime) page.field('next','Следующий осмотр',timeStamp(exam.nextDate,exam.nextTime));
-      sign(page,'surgeon');
-    }
-    return docs;
-  }
-  if (!ops.length) return docs;
-  const stay = timeline(c);
-  for (const [role,enabled] of [
-    ['surgeon',c.consult],['second',c.secondOn && c.consult2],['external',c.externalOn && c.consultExternal]
-  ]) {
-    if (!enabled) continue;
-    const relevant = ops.filter(o => role === 'external' ? o.id === '@external' : o.id !== '@external' && (role === 'second') === (c.secondOn && c.secondOps.has(o.id)));
-    const page = documentPage('consult-' + role,'Первичный приём (консультация)' + (role === 'surgeon' ? '' : ' · ' + ROLES[role]),c[role + 'ConsultDate'],c[role + 'ConsultTime'],role,'Первичный прием');
-    page.field('complaints','Жалобы',complaints(relevant));
-    page.field('history','Анамнез заболевания',c.history);
-    anam(page);
-    page.field('local','Локальный статус',local(relevant));
-    dx(page,relevant,'Предварительный диагноз');
-    page.field('plan-exam','План обследования',c.examPlan);
-    page.field('plan','План лечения',names(relevant));
-    sign(page,role);
-  }
-  let page = documentPage('primary','Первичный осмотр',c.primaryDate || c.date,c.primaryTime);
-  page.field('complaints','Жалобы',complaints(ops));
-  page.field('history','Анамнез заболевания',c.history);
-  anam(page);
-  measured(page,'adm');
-  page.field('height','Рост, см',c.height);
-  page.field('weight','Вес, кг',c.weight);
-  page.field('local','Локальный статус',local(ops));
-  dx(page,ops,'Диагноз при поступлении');
-  page.field('plan-exam','План обследования',c.examPlan);
-  page.field('plan','План лечения',names(ops));
-  sign(page,'surgeon');
-  page = documentPage('preop','Предоперационный эпикриз',c.preopDate || c.date,c.preopTime);
-  dx(page,ops);
-  page.field('allergy','Аллергоанамнез',c.allergy);
-  page.field('therapy','Постоянная терапия',c.therapy);
-  page.field('implant-history','Имплантированные медицинские изделия в анамнезе',c.implantHistory);
-  measured(page,'adm');
-  page.field('local','Локальный статус',local(ops));
-  labs(page);
-  page.field('plan','Планируемое вмешательство',names(ops));
-  page.field('anesthesia','Планируемая анестезия',anesthesia);
-  page.field('consent','Информированное добровольное согласие',c.consent);
-  sign(page,'surgeon');
-  page = documentPage('protocol','Протокол операции',c.date,'','surgeon','Протокол оперативного вмешательства (операции)');
-  page.field('start','Дата и время начала',timeStamp(c.date,start));
-  page.field('end','Дата и время окончания',end ? timeStamp(endDate,end) : '');
-  if (start && end && c.date && endDate) {
-    const duration = (new Date(endDate + 'T00:00:00Z') - new Date(c.date + 'T00:00:00Z')) / 60000 + mins(end) - mins(start);
-    if (duration > 0) page.field('duration','Продолжительность, мин',duration);
-  }
-  page.field('name','Наименование оперативного вмешательства',names(ops));
-  page.field('code','Код согласно номенклатуре медицинских услуг',unique(ops.flatMap(o => str(o.code).split(','))).join(', '));
-  dx(page,ops,'Диагноз до и после оперативного вмешательства');
-  page.field('blood','Группа крови и резус-принадлежность',c.blood);
-  page.field('anesthesia','Вид анестезиологического пособия',anesthesia);
-  if (c.premedication) page.field('premedication','Премедикация',c.premedication);
-  page.add('protocol-title','Описание оперативного вмешательства','title');
-  protocol(c,ops,anesthesia).forEach(([key,text]) => page.add(key,text));
-  page.field('blood-loss','Кровопотеря',c.bloodLoss);
-  for (const [key,label] of Object.entries({opComplications:'Интраоперационные осложнения', devices:'Оборудование', count:'Подсчет операционного материала', pathology:'Материал для морфологического исследования'})) page.field(key,label,c[key]);
-  for (const role of Object.keys(ROLES)) {
-    if (role.startsWith('second') && !c.secondOn) continue;
-    if (role.startsWith('external') && !c.externalOn) continue;
-    if (['anesthetist','anesthesiaNurse'].includes(role) && c.anesthesia === 'local' && !c.team[role].name) continue;
-    sign(page,role);
-  }
-  for (const day of stay.days) {
-    page = documentPage('stay-' + day.key,'Осмотр лечащим врачом (' + day.label.toLowerCase() + ')',day.date,day.time,'surgeon','Осмотр лечащим врачом');
-    page.field('operation','Операция',names(ops));
-    page.field('complaints','Жалобы',day.complaints);
-    measured(page,day.vit);
-    page.field('local','Локальный статус',day.local);
-    dx(page,ops);
-    page.field('done','Выполненные вмешательства',day.done);
-    page.field('plan','План лечения',day.plan);
-    sign(page,'surgeon');
-  }
-  for (const [id,label] of [['history','экземпляр 1 (в историю)'],['patient','экземпляр 2 (пациенту)']]) {
-    page = documentPage('discharge-' + id,'Выписной эпикриз · ' + label,stay.dischargeDate,c.dischargeTime,'surgeon','Выписной эпикриз');
-    if (profile.header.ogrn) page.field('ogrn','ОГРН',profile.header.ogrn);
-    page.field('admission','Госпитализация',timeStamp(c.admissionDate || c.date,c.admissionTime));
-    page.field('discharge','Выписка',timeStamp(stay.dischargeDate,c.dischargeTime));
-    page.field('bed-days','Дней в стационаре',stay.nights+1);
-    dx(page,ops,'Заключительный клинический диагноз');
-    page.add('admission-state','Состояние при поступлении','title');
-    measured(page,'adm','admission-vitals');
-    page.field('admission-local','Локальный статус',local(ops));
-    labs(page);
-    page.field('operation','Оперативные вмешательства',names(ops));
-    page.field('operation-date','Дата операции',dateText(c.date));
-    page.field('anesthesia','Вид анестезиологического пособия',anesthesia);
-    if (id === 'history' && c.administered) page.field('administered','Применение лекарственных препаратов',c.administered);
-    page.add('discharge-state','Состояние при выписке','title');
-    measured(page,'dis','discharge-vitals');
-    page.field('discharge-local','Локальный статус',c.dischargeLocal);
-    const recs = recommendations(c,id);
-    if (recs.length) {
-      page.add('recommendations','Рекомендации','title');
-      recs.forEach(rec => page.add('recommendation-' + rec,rec));
-    }
-    sign(page,'surgeon',id === 'patient');
-    if (c.secondOn) sign(page,'second',id === 'patient');
-    if (c.externalOn) sign(page,'external');
-  }
-  return docs;
+function physShort(c,ops,v,postop){
+  const nose=postop&&anyOp(ops,o=>o.zone==="nose")
+    ?"Носовое дыхание затруднено (внутриносовые сплинты, фиксирующая повязка)":"Дыхание через нос - свободное";
+  const x=c.vit[v];
+  return T.physShort.replace("{HR}",x.HR||BLANK).replace("{BP}",x.BP||BLANK).replace("{T}",x.T||BLANK).replace("{NOSE}",nose);
 }
 
-const XML_NS = 'http://schemas.openxmlformats.org';
-const XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
-function xml(s) {
-  return String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g,'')
-    .replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+function protocolParts(c,ops){
+  const intro = c.A.intro+" после трехкратной обработки операционного поля растворами антисептиков выполнено вмешательство.";
+  const common = ops.filter(o=>o.shared&&o.finish);
+  const share = common.length>1 && (new Set(common.map(o=>o.finish)).size===1 ||
+    common.every(o=>START_OPS[o.key]?.finish===o.finish));
+  const stages = ops.map(o=>({key:o.key, title:ops.length>1?ucFirst(o.name):"",
+    text:[o.position,ucFirst(o.protocolText),share&&common.includes(o)?"":o.finish].filter(Boolean).join("\n")}));
+  const final = share ? (common.find(o=>o.key==="smas")||common.find(o=>o.key==="endobrow")||common[0]).finish : "";
+  return {intro,stages,final};
 }
-function wordBlob(docs) {
-  const logo = docs.find(doc => doc.logo)?.logo;
-  const files = [];
-  let drawing = '';
-  let imageType = '';
-  if (logo) {
-    imageType = logo.startsWith('data:image/png') ? 'png' : 'jpeg';
-    files.push({name:'word/media/logo.'+imageType,data:Uint8Array.from(atob(logo.split(',')[1]), c => c.charCodeAt(0))});
-    const img = document.querySelector('.docbody img');
-    const width = Math.max(1,img?.naturalWidth || 120);
-    const height = Math.max(1,img?.naturalHeight || 72);
-    const scale = Math.min(120 / width,72 / height);
-    const cx = Math.round(width * scale * 9525), cy = Math.round(height * scale * 9525);
-    drawing = '<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:drawing><wp:inline><wp:extent cx="'+cx+'" cy="'+cy+'"/>' +
-      '<wp:docPr id="IMAGE_ID" name="Логотип"/><a:graphic><a:graphicData uri="'+XML_NS+'/drawingml/2006/picture"><pic:pic>' +
-      '<pic:nvPicPr><pic:cNvPr id="0" name="Logo"/><pic:cNvPicPr/></pic:nvPicPr>' +
-      '<pic:blipFill><a:blip r:embed="rIdLogo"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>' +
-      '<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="'+cx+'" cy="'+cy+'"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>' +
-      '</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>';
-    files.push({name:'word/_rels/document.xml.rels',data:XML+'<Relationships xmlns="'+XML_NS+'/package/2006/relationships"><Relationship Id="rIdLogo" Type="'+XML_NS+'/officeDocument/2006/relationships/image" Target="media/logo.'+imageType+'"/></Relationships>'});
+function durationMin(c,ops){let m=10;ops.forEach(o=>m+=o.dur||40);return ops.length?m:60;}
+function durationStr(m){return pad(Math.floor(m/60))+" час. "+pad(m%60)+" мин.";}
+function hmToMin(t){const a=t.split(":");return (+a[0])*60+(+a[1]);}
+function minToHM(x){return pad(Math.floor(x/60)%24)+":"+pad(x%60);}
+function hmToText(t){if(!t)return BLANK; const a=t.split(":");return fmtTime(+a[0],+a[1]);}
+function minToText(x){return fmtTime(Math.floor(x/60)%24,x%60);}
+function opTimes(c,ops){
+  const s=hmToMin(c.opStart||"10:00");
+  let e=c.opEnd?hmToMin(c.opEnd):s+durationMin(c,ops);
+  if(e<=s)e+=24*60;
+  return {s,e,dur:e-s};
+}
+
+function docHeader(c,date,who){
+  return (profile.header.logo?PC('<img class="clinic-logo" src="'+esc(profile.header.logo)+'" alt="Логотип">'):"")
+       + profileHeaderLines().map((line,i)=>PC(i<2?"<b>"+esc(line)+"</b>":esc(line))).join("")
+       + (profileHeaderLines().length||profile.header.logo?PB():"")
+       + P('Дата: '+fmtDate(date))
+       + P('Пациент: '+esc((c.card?c.card+" ":"")+c.fioText))
+       + P('Возраст: '+(c.dob?fmtDMY(c.dob)+" ("+ageAt(c.dob,date)+")":"__.__.____ (__)"))
+       + P('Врач: <b>'+esc(who?who.name:c.doctors.map(d=>d.name).join(", "))+'</b>')
+       + PB();
+}
+function signBlock(c,withPhone,who){
+  return PB()
+       + P('<b>Фамилия, имя, отчество врача, должность, специальность:</b>')
+       + (who?[who]:c.doctors).map(d=>P(esc(d.position)+' '+esc(d.name)+(withPhone&&d.phone?' '+esc(d.phone):'')+' <b>подпись________________________________</b>')).join("");
+}
+function specOf(pos,dat){const p=String(pos||"").toLowerCase();
+  const L=[[/челюстно-лицев/,"челюстно-лицевому хирургу","челюстно-лицевого хирурга"],[/акушер|гинеколог/,"акушеру-гинекологу","гинеколога"],
+    [/оториноларинголог|лор/,"оториноларингологу","оториноларинголога"],[/уролог/,"урологу","уролога"],[/дерматовенеролог/,"дерматовенерологу","дерматовенеролога"],
+    [/пластическ/,"пластическому хирургу","пластического хирурга"],[/хирург/,"хирургу","хирурга"]];
+  const m=L.find(x=>x[0].test(p));return m?(dat?m[1]:m[2]):(dat?"пластическому хирургу":"специалиста");}
+const morbi=c=>T.morbi.replace("обратился/-лась",c.sex==="m"?"обратился":"обратилась").replace("пластическому хирургу",specOf(c.position,true));
+function anamLife(c){
+  if(c.anamnesis)return BLmulti('АНАМНЕЗ ЖИЗНИ:',c.anamnesis.replace(/^\s*анамнез жизни\s*[:.\-]?\s*/i,''));
+  return P('<b>АНАМНЕЗ ЖИЗНИ: АЛЛЕРГОАНАМНЕЗ:</b> '+esc(c.allergy))
+       + BL('ПЕРЕНЕСЕННЫЕ ЗАБОЛЕВАНИЯ:',esc(c.past))
+       + P(esc(T.negatives))
+       + BL('ХРОНИЧЕСКИЕ ЗАБОЛЕВАНИЯ:',esc(c.chronic))
+       + BL('ПОСТОЯННАЯ ТЕРАПИЯ:',esc(c.therapy))
+       + BL('ВРЕДНЫЕ ПРИВЫЧКИ:',esc(c.habits))
+       + BL('НАСЛЕДСТВЕННОСТЬ:',esc(c.heredity));
+}
+function diagBlock(c,ops,heading){
+  return P('<b>'+heading+'</b>')
+       + BL('Основное заболевание:',esc(c.primaryDiagnosis||BLANK))
+       + (c.diagAll!==BLANK?BL('Диагнозы:',esc(c.diagAll)):'')
+       + BL('Осложнения основного заболевания:',esc(c.compl))
+       + BL('Сопутствующие заболевания:',esc(c.concom))
+       + BL('Дополнительные сведения о заболевании:','нет');
+}
+const labsHtml=c=>linesP(c.labs?c.labs.replace(/^\s*(результаты (медицинского )?обследования|проведенные обследования)\s*[:.\-]?\s*/i,''):
+  T.labsBlank.replace("{BLOODLAB}",c.blood?"Группа крови - "+BLOOD_TXT[c.blood].group+", Rh-фактор "+BLOOD_TXT[c.blood].rh+".":"Группа крови - ________, Rh-фактор ________."));
+function docShell(tag,bodyHtml,key=tag){
+  return '<div class="sheet" data-page="'+esc(key)+'"><div class="doctag">'+esc(tag)+'</div>'
+       + '<div class="docbody" style="font-family:\'Times New Roman\',Times,serif;font-size:11pt;line-height:1.15;color:#000">'
+       + bodyHtml + '</div></div>';
+}
+
+function buildConsult(c,part){
+  const ops=part.ops, who=part.who, D=part.date||c.dConsult||c.dop;
+  let h=docHeader(c,D,who);
+  h+=PC('<b>ПЕРВИЧНЫЙ ПРИЕМ</b>');
+  h+=PB();
+  h+=BL('ЖАЛОБЫ:',esc(part.ext?(c.ext.complaint||BLANK):joinComplaints(ops)));
+  h+=BL('АНАМНЕЗ ЗАБОЛЕВАНИЯ:',part.ext?'в течение длительного времени испытывает дискомфорт от вышеуказанных жалоб':'в течение длительного времени испытывает эстетический дискомфорт от вышеуказанных жалоб');
+  h+=anamLife(c);
+  h+=BL('ЛОКАЛЬНЫЙ СТАТУС:',esc(part.local));
+  h+=BL('Предварительный диагноз:',esc(part.diag));
+  h+=P('<b>План обследования:</b>');
+  T.consultPlan.forEach((t,i)=>h+=P((i+1)+'. '+esc(t)));
+  h+=BL('Обоснование предварительного диагноза (диагноза при поступлении):',T.justify);
+  h+=BL('Обоснование оказания медицинской помощи в стационарных условиях, в условиях дневного стационара:',T.inpatient);
+  h+=BL('План лечения:','проведение планового хирургического вмешательства '+esc(c.A.plan)+' - '+esc(opNames(ops))+'.');
+  h+=signBlock(c,false,who);
+  return docShell("Первичный приём (консультация)"+(c.doctors.length>1?" - "+who.name:""),h,"consult-"+part.key);
+}
+
+function buildConsults(c){return c.parts.map(p=>buildConsult(c,p));}
+
+function buildPrimary(c,ops){
+  const D=c.dop;
+  let h=docHeader(c,D);
+  h+=PC('<b>ПЕРВИЧНЫЙ ОСМОТР</b>');
+  h+=PC('лечащим врачом в отделении');
+  h+=PC(fmtDate(D)+' время: '+hmToText(c.tPrimary));
+  h+=PB();
+  h+=BL('ЖАЛОБЫ:',esc(joinComplaints(ops)));
+  h+=BL('АНАМНЕЗ ЗАБОЛЕВАНИЯ:',esc(morbi(c)));
+  h+=anamLife(c);
+  h+=BL('СВЕДЕНИЯ О ЛИСТКЕ НЕТРУДОСПОСОБНОСТИ (ПРИ НАЛИЧИИ):','нет данных');
+  h+=P('<b>ФИЗИКАЛЬНОЕ ИССЛЕДОВАНИЕ, ЛОКАЛЬНЫЙ СТАТУС:</b>');
+  T.physLong.replace("{HR}",c.vit.adm.HR||BLANK).replace("{BP}",c.vit.adm.BP||BLANK).replace("{T}",c.vit.adm.T||BLANK).replace("{H}",c.height||"___").replace("{W}",c.weight||"___")
+    .split("\n").forEach(line=>h+=P(esc(line)));
+  h+=BL('ЛОКАЛЬНЫЙ СТАТУС:',esc(c.localAll));
+  h+=diagBlock(c,ops,'ПРЕДВАРИТЕЛЬНЫЙ ДИАГНОЗ (ДИАГНОЗ ПРИ ПОСТУПЛЕНИИ):');
+  h+=BL('Обоснование предварительного диагноза (диагноза при поступлении):',T.justify);
+  h+=BL('Обоснование оказания медицинской помощи в стационарных условиях, в условиях дневного стационара:',T.inpatient);
+  h+=BL('Выполнены медицинские вмешательства:',T.doneInterv);
+  h+=BL('План обследования:','консультация врача - терапевта, врача - анестезиолога');
+  h+=BL('План лечения:','проведение планового хирургического вмешательства '+esc(c.A.plan)+' - '+esc(opNames(ops)));
+  h+=BL('Назначения:','эластичное компрессионное бинтование нижних конечностей с целью профилактики тромбоэмболических осложнений');
+  h+=signBlock(c);
+  return docShell("Первичный осмотр",h);
+}
+
+function buildPreop(c,ops){
+  const D=c.dop;
+  let h=docHeader(c,D);
+  h+=PC('<b>ПРЕДОПЕРАЦИОННЫЙ ЭПИКРИЗ</b>');
+  h+=PC(fmtDate(D)+' время: '+hmToText(c.tPreop));
+  h+=PB();
+  h+=diagBlock(c,ops,'ДИАГНОЗ:');
+  h+=BL('Особенности анамнеза:','аллергические реакции на лекарственные препараты, пищевая аллергия или иные виды непереносимости в анамнезе, с указанием типа и вида аллергической реакции - '+esc(c.allergy));
+  h+=BL('Постоянный прием лекарственных препаратов:',esc(c.therapy));
+  h+=BL('Наличие имплантированных медицинских изделий:',esc(c.implHist));
+  h+=BL('ФИЗИКАЛЬНОЕ ИССЛЕДОВАНИЕ:',esc(physShort(c,ops,"adm",false)));
+  h+=BL('ЛОКАЛЬНЫЙ СТАТУС:',esc(c.localAll));
+  h+=P('<b>РЕЗУЛЬТАТЫ МЕДИЦИНСКОГО ОБСЛЕДОВАНИЯ:</b>');
+  h+=labsHtml(c);
+  h+=BL('Дополнительные сведения:','эластичная компрессионная предоперационная терапия нижних конечностей с целью профилактики тромбоэмболических осложнений');
+  h+=BL('Обоснование необходимости проведения оперативного вмешательства (операции), медицинские показания, планируемое оперативное вмешательство (операция), планируемый вид анестезиологического пособия:',
+     'на основании жалоб, сбора анамнеза, физикального и инструментального обследований, установленного диагноза планируется проведение планового хирургического вмешательства '+esc(c.A.preop)+' - '+esc(opNames(ops)));
+  h+=BL('Сведения о наличии информированного добровольного согласия на оперативное вмешательство (операцию):','оформлено и подписано '+(c.sex==="m"?'пациентом':'пациенткой')+' в письменной форме');
+  h+=signBlock(c);
+  return docShell("Предоперационный эпикриз",h);
+}
+
+function buildProtocol(c,ops){
+  const D=c.dop, ot=opTimes(c,ops);
+  const endDate=ot.e>=24*60?addDays(D,1):D;
+  const names=opNames(ops), impl=anyOp(ops,o=>o.implant);
+  let h=docHeader(c,D);
+  h+=PC('<b>ПРОТОКОЛ ОПЕРАТИВНОГО ВМЕШАТЕЛЬСТВА (ОПЕРАЦИИ)</b>');
+  h+=PB();
+  h+=BL('Дата и время начала оперативного вмешательства (операции):',fmtDate(D)+' '+hmToText(c.opStart));
+  h+=BL('Дата и время окончания оперативного вмешательства (операции):',c.opEnd?fmtDate(endDate)+' '+hmToText(c.opEnd):BLANK);
+  h+=BL('Продолжительность оперативного вмешательства (операции):',c.opStart&&c.opEnd?durationStr(ot.dur):BLANK);
+  h+=BL('Наименование оперативного вмешательства (операции):',esc(ucFirst(names)));
+  h+=BL('Код согласно номенклатуре медицинских услуг:',esc(opCodes(ops)));
+  h+=diagBlock(c,ops,'ДИАГНОЗ ДО ОПЕРАТИВНОГО ВМЕШАТЕЛЬСТВА (ОПЕРАЦИИ):');
+  h+=BL('Премедикация (наименование лекарственных препаратов, лекарственная форма, дозировка, способ введения):',BLANK);
+  h+=P(bloodLine(c));
+  h+=BL('иные сведения групповой принадлежности крови (при наличии):','нет');
+  h+=BL('Степень риска оперативного вмешательства (операции):','1 степень');
+  h+=BL('План оперативного вмешательства (операции):',esc(names));
+  h+=P('<b>ОПИСАНИЕ ОПЕРАТИВНОГО ВМЕШАТЕЛЬСТВА (ОПЕРАЦИИ):</b>');
+  c.protoLines.forEach(({key,text})=>h+=P(esc(text)).replace('<p ', '<p data-edit-key="'+esc(key)+'" '));
+  h+=BL('Осложнения, возникшие в ходе оперативного вмешательства (операции):','без осложнений');
+  h+=BL('Использование медицинских изделий (оборудования) (эндоскопическое, лазерное, криогенное, рентгеновское, иное):',esc(T.devices)+(anyOp(ops,o=>o.piezo)?', Piezotome CUBE':''));
+  h+=BL('Подсчет операционного материала:','инструменты - верен предоперационному количеству, салфетки - верен предоперационному количеству');
+  h+=BL('Кровопотеря во время оперативного вмешательства (операции):',esc(c.bloodLoss));
+  h+=BL('Вид анестезиологического пособия:',esc(c.A.type));
+  h+=diagBlock(c,ops,'ДИАГНОЗ ПОСЛЕ ОПЕРАТИВНОГО ВМЕШАТЕЛЬСТВА (ОПЕРАЦИИ):');
+  h+=BL('Имплантированные медицинские изделия:',impl?'силиконовые эндопротезы молочных желез '+esc(implText(c)):'нет');
+  h+=BL('Назначения:',BLANK);
+  h+=BL('Операционный материал, взятый для проведения морфологического исследования:','нет');
+  h+=BL('Операционный материал направлен:','нет');
+  h+=P('<b>ПЕРСОНАЛ, УЧАСТВУЮЩИЙ ПРИ ПРОВЕДЕНИИ ОПЕРАТИВНОГО ВМЕШАТЕЛЬСТВА (ОПЕРАЦИИ) (ФАМИЛИЯ, ИМЯ, ОТЧЕСТВО (ПРИ НАЛИЧИИ), ДОЛЖНОСТЬ, СПЕЦИАЛЬНОСТЬ, ПОДПИСЬ):</b>');
+  h+=P('<b>Состав оперирующей бригады:</b>');
+  h+=P('оперирующий врач: '+esc(c.doctor));
+  h+=P('ассистирующий врач: '+esc(c.assistant));
+  if(c.doc2){
+    h+=P('оперирующий врач: '+esc(c.doc2.name));
+    if(c.doc2.assistant&&c.doc2.assistant!=="------")h+=P('ассистирующий врач: '+esc(c.doc2.assistant));
   }
-  const pages = docs.map((doc,i) => {
-    const page = doc.rows.map(({text,style},j) => {
-      const properties = (i && !j && !doc.logo ? '<w:pageBreakBefore/>' : '') + '<w:spacing w:after="75"/>' +
-        (style ? '<w:jc w:val="center"/>' : '');
-      const content = text.split('\n').map(line => '<w:t xml:space="preserve">'+xml(line)+'</w:t>').join('<w:br/>');
-      return '<w:p><w:pPr>'+properties+'</w:pPr><w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/>' +
-        (style==='title'?'<w:b/>':'')+'<w:sz w:val="22"/></w:rPr>'+content+'</w:r></w:p>';
-    }).join('');
-    if (!doc.logo) return page;
-    const image = drawing.replace('IMAGE_ID',String(i+1));
-    return (i ? image.replace('<w:pPr>','<w:pPr><w:pageBreakBefore/>') : image) + page;
-  }).join('');
-  files.push(
-    {name:'[Content_Types].xml',data:XML+'<Types xmlns="'+XML_NS+'/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>' +
-      (logo ? '<Default Extension="'+imageType+'" ContentType="image/'+imageType+'"/>' : '') +
-      '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>'},
-    {name:'_rels/.rels',data:XML+'<Relationships xmlns="'+XML_NS+'/package/2006/relationships"><Relationship Id="rId1" Type="'+XML_NS+'/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>'},
-    {name:'word/document.xml',data:XML+'<w:document xmlns:w="'+XML_NS+'/wordprocessingml/2006/main" xmlns:wp="'+XML_NS+'/drawingml/2006/wordprocessingDrawing" xmlns:a="'+XML_NS+'/drawingml/2006/main" xmlns:pic="'+XML_NS+'/drawingml/2006/picture" xmlns:r="'+XML_NS+'/officeDocument/2006/relationships"><w:body>'+pages+
-      '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1000" w:bottom="1134" w:left="1250"/></w:sectPr></w:body></w:document>'}
-  );
-  return zipStore(files);
+  if(c.ext){
+    h+=P('оперирующий врач: '+esc(c.ext.name)+', '+esc(lcFirst(c.ext.position)));
+    if(c.ext.asst)h+=P('ассистирующий врач: '+esc(c.ext.asst));
+  }
+  h+=P('операционная медицинская сестра: '+esc(c.nurse));
+  if(c.anest!=="local"){
+    h+=P('<b>Состав бригады анестезиологии-реанимации:</b>');
+    h+=P('врач-анестезиолог-реаниматолог: '+esc(c.anesth));
+    h+=P('медицинская сестра-анестезист: '+esc(c.anesNurse));
+  }
+  return docShell("Протокол операции",h);
+}
+
+const anyDress=ops=>anyOp(ops,o=>o.dress);
+function postopLocal(c,ops,withDressing){
+  const t=tails(ops);
+  return 'п/о область без особенностей, чувствительна при пальпации, с умеренным отеком'+(t?', '+t:'')
+       + (withDressing&&anyDress(ops)?', '+T.dressing:'');
+}
+function examBlock(c,ops,date,time,kind){
+  const morning=kind==="mid"||kind==="final";
+  let h=docHeader(c,date);
+  h+=PC('<b>ОСМОТР ЛЕЧАЩИМ ВРАЧОМ</b>');
+  h+=PC(fmtDate(date)+' время: '+hmToText(time));
+  h+=PB();
+  h+=BL('Жалобы:','слабость, чувствительность в области проведенного хирургического вмешательства');
+  h+=BL('Анамнез заболевания (дополнения к анамнезу):','в течение длительного времени испытывает эстетический дискомфорт от вышеуказанных жалоб, в плановом порядке проведено хирургическое вмешательство - '+esc(opNames(ops))+' от '+fmtDate(c.dop));
+  h+=BL('Анамнез жизни (дополнения к анамнезу):','без изменений');
+  h+=P('<b>Физикальное исследование (его изменение):</b>');
+  h+=P(esc(physShort(c,ops,morning?"disch":"post",true)));
+  h+=BL('Локальный статус (его изменение):',esc(postopLocal(c,ops,morning)));
+  h+=diagBlock(c,ops,'ДИАГНОЗ:');
+  h+=BL('Обоснование диагноза (при наличии дополнительных сведений):',T.justify+', проведенных медицинских вмешательств');
+  h+=BL('Назначения:',BLANK);
+  h+=BL('Выполнены медицинские вмешательства:',T.examInterv+(morning&&anyDress(ops)?', медицинская перевязка, обработка послеоперационных швов':''));
+  h+=BL('План обследования (дополнения к плану):','консультация врача - терапевта, врача - анестезиолога');
+  h+=BL('План лечения (дополнения к плану):',kind==="final"||kind==="day"
+      ?'выписать на амбулаторное наблюдение и дальнейшее лечение согласно выписному эпикризу'
+      :'динамическое наблюдение в условиях стационара');
+  h+=signBlock(c);
+  return h;
+}
+function buildExams(c,ops){
+  if(!c.overnight)return [docShell("Осмотр лечащим врачом",examBlock(c,ops,c.dop,c.tDay,"day"),"day")];
+  const out=[docShell("Осмотр лечащим врачом (вечер дня операции)",examBlock(c,ops,c.dop,c.tEve,"eve"),"evening")];
+  for(let i=1;i<=c.nights;i++){
+    const d=addDays(c.dop,i);
+    out.push(docShell("Осмотр лечащим врачом (утро "+fmtShort(d)+(i===c.nights?", выписка":"")+")",examBlock(c,ops,d,c.tMor,i===c.nights?"final":"mid"),"morning-"+i));
+  }
+  return out;
+}
+
+function stayLines(c,D,Dend,days){
+  let h=BL('Наименование медицинской организации ОГРН:',esc(profile.header.ogrn||BLANK));
+  h+=BL('Наименование отделения (структурного подразделения):',esc(T.dept));
+  h+=P('<b>Поступил:</b> '+(c.overnight?'<u>в стационар - 1</u>, в дневной стационар - 2':'в стационар - 1, <u>в дневной стационар - 2</u>'));
+  h+=P('<b>Период нахождения в стационаре:</b> с '+fmtDate(D)+' время: '+hmToText(c.tPrimary)+' по '+fmtDate(Dend)+' время: '+hmToText(c.tDisch));
+  h+=BL('Количество дней нахождения в медицинской организации:',String(days));
+  h+=P('<b>Исход госпитализации:</b> <u>выписан - 1</u>, в том числе в дневной стационар - 2, в стационар - 3.');
+  h+=P('<b>Результат госпитализации:</b> выздоровление - 1, <u>улучшение - 2</u>, без перемен - 3, ухудшение - 4.');
+  h+=P('<b>Форма оказания медицинской помощи:</b> <u>плановая - 1</u>, экстренная - 2');
+  return h;
+}
+function admissionState(c,ops){
+  return P('<b>СОСТОЯНИЕ ПРИ ПОСТУПЛЕНИИ:</b>')
+       + BL('ЖАЛОБЫ:',esc(joinComplaints(ops)))
+       + BL('АНАМНЕЗ ЗАБОЛЕВАНИЯ:',esc(morbi(c)))
+       + anamLife(c)
+       + P(esc(physShort(c,ops,"adm",false)))
+       + BL('Локальный статус:',esc(c.localAll));
+}
+function dischargeState(c,ops){
+  return P('<b>СОСТОЯНИЕ ПРИ ВЫПИСКЕ:</b>')
+       + BL('Жалобы:','на умеренную боль в области проведенного хирургического вмешательства')
+       + P(esc(physShort(c,ops,"disch",true)))
+       + BL('Локальный статус:',esc(postopLocal(c,ops,c.overnight)));
+}
+function buildDischarge(c,ops,copyNum){
+  const D=c.dop, Dend=addDays(D,c.nights), days=c.nights+1, full=copyNum===1;
+  const opLine=esc(opNames(ops))+' от '+fmtShort(D)+' г. '+esc(c.A.short);
+  let h=docHeader(c,Dend);
+  h+=PC('<b>ВЫПИСНОЙ ЭПИКРИЗ</b>');
+  h+=PB();
+  h+=stayLines(c,D,Dend,days);
+  if(full){
+    h+=BL('Дополнительные сведения о пациенте и госпитализации:','нет');
+    h+=diagBlock(c,ops,'ЗАКЛЮЧИТЕЛЬНЫЙ КЛИНИЧЕСКИЙ ДИАГНОЗ:');
+  }else{
+    h+=PB();
+    h+=BL('ЗАКЛЮЧИТЕЛЬНЫЙ КЛИНИЧЕСКИЙ ДИАГНОЗ:',esc(c.diagAll));
+    if(c.primaryDiagnosis)h+=BL('Основное заболевание:',esc(c.primaryDiagnosis));
+    if(c.concom!=="нет")h+=BL('Сопутствующий:',esc(c.concom));
+  }
+  h+=PB();
+  h+=admissionState(c,ops);
+  h+=P('<b>'+(full?'ПРОВЕДЕННЫЕ ОБСЛЕДОВАНИЯ, ЛЕЧЕНИЕ, МЕДИЦИНСКАЯ РЕАБИЛИТАЦИЯ:':'РЕЗУЛЬТАТЫ МЕДИЦИНСКОГО ОБСЛЕДОВАНИЯ:')+'</b>');
+  h+=labsHtml(c);
+  if(full){
+    h+=BL('ОСМОТРЫ ВРАЧЕЙ-СПЕЦИАЛИСТОВ, КОНСИЛИУМЫ ВРАЧЕЙ, ВРАЧЕБНЫЕ КОМИССИИ:',T.consults);
+    h+=BL('ПРИМЕНЕНИЕ ЛЕКАРСТВЕННЫХ ПРЕПАРАТОВ (ВКЛЮЧАЯ ХИМИОТЕРАПИЮ, ВАКЦИНАЦИЮ), МЕДИЦИНСКИХ ИЗДЕЛИЙ, ЛЕЧЕБНОГО ПИТАНИЯ:',
+      BLANK);
+    h+=BL('ТРАНСФУЗИИ (ПЕРЕЛИВАНИЯ) ДОНОРСКОЙ КРОВИ И (ИЛИ) ЕЕ КОМПОНЕНТОВ:','не проводились');
+    h+=BL('ОПЕРАТИВНЫЕ ВМЕШАТЕЛЬСТВА (ОПЕРАЦИИ), ВКЛЮЧАЯ СВЕДЕНИЯ ОБ АНЕСТЕЗИОЛОГИЧЕСКОМ ПОСОБИИ:',opLine);
+    h+=BL('МЕДИЦИНСКИЕ ВМЕШАТЕЛЬСТВА:',c.overnight&&anyDress(ops)?'медицинская перевязка, обработка послеоперационных швов':T.examInterv);
+    h+=BL('ДОПОЛНИТЕЛЬНЫЕ СВЕДЕНИЯ:','нет');
+  }else{
+    h+=PB();
+    h+=BL('ОПЕРАТИВНЫЕ ВМЕШАТЕЛЬСТВА (ОПЕРАЦИИ):',opLine);
+  }
+  h+=PB();
+  h+=dischargeState(c,ops);
+  h+=PB();
+  h+=P('<b>'+(full?'РЕКОМЕНДОВАНО:':'РЕКОМЕНДАЦИИ:')+'</b>');
+  (full?c.rec1Lines:c.rec2Lines).forEach(t=>h+=P(esc(t)));
+  h+=signBlock(c,!full);
+  h+=PR('<b>'+fmtDate(Dend)+' '+hmToText(c.tDisch)+'</b>');
+  return docShell("Выписной эпикриз - "+(full?"экземпляр 1 (в историю)":"экземпляр 2 (пациенту)"),h);
 }

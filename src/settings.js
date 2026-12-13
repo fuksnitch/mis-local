@@ -1,353 +1,340 @@
-const PROFILE_VERSION = 1;
-let storeKey;
-let profiles;
-let storageProblem = '';
-let settingsTab = 'header';
+const pristineHTML="<!doctype html>\n"+document.documentElement.outerHTML;
+const embeddedProfile=JSON.parse(document.getElementById("portable-profile").textContent);
+const profileKey="mis-local.settings.v1"+(embeddedProfile?.scope?"."+embeddedProfile.scope:"");
+const staffRoles={surgeon:"Хирург",assistant:"Ассистент",nurse:"Операционная сестра",
+  anesth:"Анестезиолог",anesNurse:"Сестра-анестезист",external:"Нештатный хирург"};
+const headerFields={clinic:"Название клиники",entity:"Юридическое лицо",address:"Адрес",postal:"Индекс",
+  website:"Сайт",email:"Электронная почта",phone:"Телефон",ogrn:"ОГРН"};
+const operationText=["group","label","name","diag","code","local","complaint","protocol","position","finish","harvest","tail","zone"];
+const operationFlags=["big","implant","dress","shared","low","bandage","abdomen","long"];
+const shorten=value=>typeof value==="string"?value:"";
+const list=value=>Array.isArray(value)?value:[];
+const idValid=id=>/^[a-z][a-z0-9_]{0,70}$/.test(id)&&!["external","constructor","prototype"].includes(id);
+const uid=()=>"u"+Array.from(crypto.getRandomValues(new Uint32Array(3)),n=>n.toString(16)).join("");
+function defaultProfile(){
+  return {header:{lines:[],logo:""},staff:[],groups:[...START_GROUPS],
+    operations:structuredClone(START_OPS),recommendations:structuredClone(START_RECOMMENDATIONS)};
+}
+function readProfile(input){
+  const header=input?.header||{};
+  const groups=[...new Set(list(input?.groups).map(shorten).map(s=>s.trim()).filter(Boolean))];
+  const operations=Object.create(null);
+  for(const [key,op] of Object.entries(input?.operations||{})){
+    if(!idValid(key)||!op||!groups.includes(op.group))continue;
+    operations[key]={...Object.fromEntries(operationText.map(field=>[field,shorten(op[field])])),
+      ...Object.fromEntries(operationFlags.map(field=>[field,op[field]===true])),dur:Math.max(1,Math.min(1440,Number(op.dur)||40))};
+  }
+  const staff=list(input?.staff).filter(p=>p&&Object.hasOwn(staffRoles,p.role)).map(p=>({
+    id:idValid(p.id)?p.id:uid(), role:p.role,name:shorten(p.name),position:shorten(p.position),phone:shorten(p.phone)
+  }));
+  const recommendations=list(input?.recommendations).filter(Boolean).map(r=>({
+    id:idValid(r.id)?r.id:uid(), label:shorten(r.label),
+    items:list(r.items).map(shorten).filter(Boolean),
+    ops:list(r.ops).filter(key=>Object.hasOwn(operations,key))
+  }));
+  const logo=shorten(header.logo);
+  return {header:{...Object.fromEntries(Object.keys(headerFields).map(key=>[key,shorten(header[key])])),
+    lines:list(header.lines).map(shorten),logo:logo.length<800000&&/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/.test(logo)?logo:""},
+    groups,operations,staff,recommendations};
+}
+let profile;
+try{
+  const stored=JSON.parse(localStorage.getItem(profileKey)||"null")||embeddedProfile?.profile;
+  profile=stored?readProfile(stored):defaultProfile();
+}catch{
+  profile=embeddedProfile?.profile?readProfile(embeddedProfile.profile):defaultProfile();
+}
+let OPS=profile.operations;
 
-const object = value => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
-const array = value => Array.isArray(value) ? value : [];
-const string = value => typeof value === 'string' ? value : '';
-const propertyStrings = (source,keys) => Object.fromEntries(keys.map(key => [key,string(source[key])]));
-function cleanLogo(value) {
-  const data = string(value);
-  return data.length <= 800000 && /^data:image\/(?:png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/.test(data) ? data : '';
+function element(tag,text="",className=""){
+  const node=document.createElement(tag);
+  node.textContent=text;
+  node.className=className;
+  return node;
 }
-function starterProfile(name='Мой профиль') {
-  return {id:uid(), name, header:{lines:[],ogrn:'',logo:''}, staff:[], groups:[...START_GROUPS],
-    operations:structuredClone(START_OPERATIONS), sets:[]};
+function container(className,...children){
+  const box=element("div","",className);
+  box.append(...children.filter(Boolean));
+  return box;
 }
-function cleanProfile(value) {
-  const data = object(value);
-  const header = object(data.header);
-  const profile = {
-    id:string(data.id) || uid(), name:string(data.name) || 'Мой профиль',
-    header:{lines:array(header.lines).filter(x => typeof x === 'string'),ogrn:string(header.ogrn),logo:cleanLogo(header.logo)},
-    staff:array(data.staff).map(object).filter(x => Object.hasOwn(ROLES,x.role)).map(x => ({
-      ...propertyStrings(x,['name','position','phone','role']), id:string(x.id) || uid()
-    })),
-    groups:unique(array(data.groups).filter(x => typeof x === 'string')),
-    operations:[], sets:[]
-  };
-  const seen = new Set();
-  for (const item of array(data.operations).map(object)) {
-    if (!item.id || typeof item.id !== 'string' || item.id === '@external' || seen.has(item.id) || !profile.groups.includes(item.group)) continue;
-    seen.add(item.id);
-    profile.operations.push({
-      ...propertyStrings(item,['id','group','label','name','code','zone','complaint','local','diagnosis','position','stage','harvest','final']),
-      duration:Math.max(0,Math.min(1440,Number(item.duration) || 0)), overnight:item.overnight === true,
-      implants:item.implants === true, prep:item.prep === true, harvestPrep:item.harvestPrep === true,
-      shared:item.shared === 'face-compression' ? item.shared : ''
-    });
-  }
-  const setIds = new Set();
-  for (const set of array(data.sets).map(object)) {
-    const id = string(set.id) || uid();
-    if (setIds.has(id)) continue;
-    setIds.add(id);
-    profile.sets.push({id,name:string(set.name),items:unique(array(set.items).filter(x => typeof x === 'string')),
-      operations:unique(array(set.operations).filter(x => seen.has(x)))});
-  }
-  return profile;
+function action(text,run,className="ghost"){
+  const button=element("button",text,className);
+  button.type="button";
+  button.addEventListener("click",run);
+  return button;
 }
-function initProfiles() {
-  const embedded = JSON.parse($('embedded-profile').textContent);
-  storeKey = 'mis-local.profiles.v1' + (embedded?.scope ? '.' + embedded.scope : '');
-  try {
-    const previous = JSON.parse(localStorage.getItem(storeKey) || 'null');
-    profiles = array(previous?.profiles).map(cleanProfile);
-    profile = profiles.find(p => p.id === previous?.active);
-  } catch {
-    storageProblem = 'Хранилище браузера недоступно. Скачайте профиль, чтобы сохранить настройки.';
-  }
-  if (!profiles?.length) profiles = [embedded?.profile ? cleanProfile(embedded.profile) : starterProfile()];
-  profile ||= profiles[0];
+function field(label,value,change,type="text",event="input"){
+  const wrap=element("label","","fld pref-field");
+  const input=element(type==="textarea"?"textarea":"input");
+  if(type!=="textarea")input.type=type;
+  input.autocomplete="off";
+  input.value=value??"";
+  input.addEventListener(event,()=>change(input.value));
+  wrap.append(element("span",label),input);
+  return wrap;
 }
-function saveProfiles() {
-  try {
-    localStorage.setItem(storeKey,JSON.stringify({active:profile.id,profiles}));
-    storageProblem = '';
-  } catch {
-    storageProblem = 'Хранилище браузера недоступно. Скачайте профиль, чтобы сохранить настройки.';
-  }
-  const status = $('settings-status');
-  if (status) status.textContent = storageProblem || 'Профиль сохранён в браузере';
-}
-function switchProfile(next) {
-  profile = next;
-  current.queue = current.queue.filter(id => id === '@external' || profile.operations.some(op => op.id === id));
-  for (const doctor of Object.values(current.team)) {
-    if (doctor.id) Object.assign(doctor,{id:'',name:'',position:'',phone:''});
-  }
-  opGroups.clear();
-  saveProfiles();
-  renderForm();
-  refreshDocuments();
-  renderSettings();
-}
-function importedFile(label,accept,load) {
-  const file = node('input');
-  file.type = 'file';
-  file.accept = accept;
-  file.addEventListener('change',async () => {
-    if (!file.files[0]) return;
-    try { await load(file.files[0]); }
-    catch (error) { $('settings-status').textContent = error.message; }
-    file.value = '';
+function selectField(label,value,options,change){
+  const wrap=element("label","","fld pref-field");
+  const select=element("select");
+  options.forEach(([value,text])=>{
+    const option=element("option",text);
+    option.value=value;
+    select.append(option);
   });
-  const field = node('label','field');
-  field.append(node('span','',label),file);
-  return field;
+  select.value=value||"";
+  select.addEventListener("change",()=>change(select.value));
+  wrap.append(element("span",label),select);
+  return wrap;
 }
-function openSettings() {
-  renderSettings();
-  $('settings').showModal();
+function toggleField(label,value,change){
+  const wrap=element("label","","optchk"), checkbox=element("input");
+  checkbox.type="checkbox";
+  checkbox.checked=!!value;
+  checkbox.addEventListener("change",()=>change(checkbox.checked));
+  wrap.append(checkbox,document.createTextNode(label));
+  return wrap;
 }
-function settingsField(record,key,label,type='text',opts={}) {
-  return input(label,record[key],value => {
-    record[key] = type === 'number' ? Math.max(0,Math.min(1440,Number(value) || 0)) : value;
-    saveProfiles();
-    if (opts.change) opts.change();
-    refreshDocuments();
-  },type,opts);
+function panel(title,body,open=false){
+  const details=element("details","","sec pref-section");
+  details.open=open;
+  details.append(element("summary",title),body);
+  return details;
 }
-function renderSettings() {
-  const dialog = $('settings');
-  const heading = node('h2','','Персональные настройки');
-  heading.id = 'settings-title';
-  dialog.setAttribute('aria-labelledby',heading.id);
-  const title = box('dialog-title',heading,button('Закрыть',() => dialog.close()));
-  const controls = box('grid',
-    input('Профиль',profile.id,id => switchProfile(profiles.find(p => p.id === id)),'select',{
-      choices:profiles.map(p => [p.id,p.name])
-    }),
-    settingsField(profile,'name','Название профиля','text',{commit:true,change:renderSettings})
-  );
-  const add = button('Новый профиль',() => {
-    const next = starterProfile('Профиль ' + (profiles.length+1));
-    profiles.push(next);
-    switchProfile(next);
+function fileField(label,accept,read){
+  const wrap=element("label","","fld pref-field"), input=element("input");
+  input.type="file";
+  input.accept=accept;
+  input.addEventListener("change",async()=>{
+    if(!input.files[0])return;
+    try{await read(input.files[0]);}
+    catch(error){toast(error.message,"warn");}
+    input.value="";
   });
-  const status = node('p','hint',storageProblem);
-  status.id = 'settings-status';
-  status.setAttribute('role','status');
-  const titles = {header:'Шапка',staff:'Бригада',library:'Библиотека',sets:'Наборы назначений',export:'Импорт и экспорт'};
-  const tabs = Object.entries(titles).map(([id,label]) => {
-    const el = button(label,() => { settingsTab = id; renderSettings(); });
-    el.setAttribute('aria-pressed',settingsTab === id);
-    return el;
-  });
-  const body = {
-    header:settingsHeader,staff:settingsStaff,library:settingsLibrary,sets:settingsSets,export:settingsExport
-  }[settingsTab]();
-  dialog.replaceChildren(title,controls,box('actions',add),box('settings-panel stack',box('actions',...tabs),status,body));
+  wrap.append(element("span",label),input);
+  return wrap;
 }
-function settingsHeader() {
-  const h = profile.header;
-  const lines = h.lines.map((line,i) => {
-    const move = delta => {
-      [h.lines[i],h.lines[i+delta]] = [h.lines[i+delta],h.lines[i]];
-      saveProfiles();
-      refreshDocuments();
-      renderSettings();
-    };
-    const up = button('Вверх',() => move(-1));
-    const down = button('Вниз',() => move(1));
-    up.disabled = i === 0;
-    down.disabled = i === h.lines.length-1;
-    return box('stack',settingsField(h.lines,i,'Строка ' + (i+1)),box('actions',up,down,button('Убрать строку',() => {
-      h.lines.splice(i,1);
-      saveProfiles();
-      refreshDocuments();
-      renderSettings();
-    })));
-  });
-  const paste = input('Вставить строки из Word','',() => {},'textarea',{placeholder:'Скопируйте шапку и вставьте сюда'});
-  const append = button('Добавить вставленные строки',() => {
-    const field = paste.querySelector('textarea');
-    if (!field.value) return;
-    h.lines.push(...field.value.replace(/\r/g,'').trimEnd().split('\n'));
-    saveProfiles();
-    refreshDocuments();
-    renderSettings();
-  });
-  const logo = node('img','logo-preview');
-  logo.alt = 'Логотип';
-  if (h.logo) logo.src = h.logo;
-  return box('stack',...lines,box('actions',button('Добавить строку',() => { h.lines.push(''); saveProfiles(); renderSettings(); })),
-    paste,append,settingsField(h,'ogrn','ОГРН'),
-    importedFile('Загрузить логотип (PNG или JPEG до 550 КБ)','image/png,image/jpeg',async file => {
-      if (!['image/png','image/jpeg'].includes(file.type) || file.size > 550000) throw new Error('Выберите PNG или JPEG до 550 КБ.');
-      const data = await new Promise((resolve,reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result);
-        reader.onerror = () => reject(new Error('Файл не удалось прочитать.'));
-        reader.readAsDataURL(file);
-      });
-      const img = new Image();
-      img.src = data;
-      try { await img.decode(); } catch { throw new Error('Изображение не удалось открыть.'); }
-      h.logo = data;
-      saveProfiles();
-      refreshDocuments();
-      renderSettings();
-    }),
-    h.logo && box('actions',logo,button('Убрать логотип',() => {
-      h.logo = '';
-      saveProfiles();
-      refreshDocuments();
-      renderSettings();
-    }))
-  );
+function saveProfile(){
+  try{localStorage.setItem(profileKey,JSON.stringify(profile));}
+  catch{toast("Хранилище браузера недоступно. Скачайте настройки JSON.","warn");}
 }
-function settingsStaff() {
-  const cards = profile.staff.map(person => details(person.name || 'Новый сотрудник',box('case-body stack',
-    settingsField(person,'name','ФИО'),
-    settingsField(person,'role','Роль','select',{choices:Object.entries(ROLES)}),
-    settingsField(person,'position','Должность'),settingsField(person,'phone','Телефон'),
-    button('Удалить сотрудника',() => {
-      profile.staff = profile.staff.filter(p => p !== person);
-      saveProfiles();
-      renderSettings();
-    })
-  ),'case-card',!person.name));
-  return box('stack',...cards,button('Добавить сотрудника',() => {
-    profile.staff.push({id:uid(),name:'',role:'surgeon',position:'',phone:''});
-    saveProfiles();
-    renderSettings();
+function downloadFile(text,type,name){
+  const url=URL.createObjectURL(new Blob([text],{type}));
+  const anchor=element("a");
+  anchor.href=url;
+  anchor.download=name;
+  anchor.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function profileHeaderLines(){
+  const h=profile.header;
+  return [...h.lines,h.clinic,h.entity,[h.postal,h.address].filter(Boolean).join(", "),
+    [h.website,h.email,h.phone].filter(Boolean).join(" · ")].map(shorten).filter(line=>line.trim());
+}
+function refreshProfile(){
+  OPS=profile.operations;
+  for(const key of [...operationQueue])if(key!=="external"&&!Object.hasOwn(OPS,key))removeFromQueue(key);
+  renderCatalog();
+  $("opFilter").dispatchEvent(new Event("input"));
+  renderOpts();
+  renderOps2();
+  refreshStaff();
+  renderRecommendations();
+  generate();
+}
+function refreshStaff(){
+  document.querySelectorAll("select[data-role]").forEach(select=>{
+    const selected=select.value;
+    const manual=element("option","Ручной ввод");
+    manual.value="";
+    select.replaceChildren(manual);
+    for(const item of profile.staff){
+      if(!item.name||(item.role!==select.dataset.role&&!(select.dataset.role==="external"&&item.role==="surgeon")))continue;
+      const option=element("option",item.name);
+      option.value=item.id;
+      select.append(option);
+    }
+    if(Array.from(select.options).some(option=>option.value===selected))select.value=selected;
+    document.getElementById(select.dataset.for).hidden=false;
+  });
+}
+function wireStaff(){
+  document.querySelectorAll("select[data-role]").forEach(select=>select.addEventListener("change",()=>{
+    const item=profile.staff.find(person=>person.id===select.value);
+    const destination=$(select.dataset.for);
+    destination.value=item?.name||"";
+    const suffix=destination.id==="doctor2"?"2":"";
+    if(destination.id==="doctor"||destination.id==="doctor2"){
+      $("position"+suffix).value=item?.position||"";
+      $("phone"+suffix).value=item?.phone||"";
+    }else if(destination.id==="extName"){
+      $("extPos").value=item?.position||"";
+      $("extPhone").value=item?.phone||"";
+    }
+    if(!item)destination.focus();
+    schedule();
   }));
 }
-function libraryUpdated() {
-  saveProfiles();
-  renderOperations();
-  renderPrescriptions();
-  refreshDocuments();
+const themeChoices=document.querySelector("#settingsPop .themes");
+let settingsView="header";
+const settingsTabs={header:"Создать шапку",staff:"Бригада",operations:"Библиотека операций",
+  recommendations:"Библиотека назначений",export:"Импорт и экспорт"};
+function showSettings(view=settingsView){
+  settingsView=view;
+  renderSettings();
+  const dialog=$("personal-dialog");
+  if(!dialog.open)dialog.showModal();
 }
-function settingsLibrary() {
-  const entries = profile.groups.map(group => {
-    const groupName = input('Название группы',group,value => {
-      const name = value.trim();
-      if (!name || name === group || profile.groups.includes(name)) {
-        groupName.querySelector('input').value = group;
-        return;
-      }
-      profile.groups[profile.groups.indexOf(group)] = name;
-      for (const op of profile.operations) if (op.group === group) op.group = name;
-      libraryUpdated();
-      renderSettings();
-    },'text',{commit:true});
-    const cards = profile.operations.filter(o => o.group === group).map(operation => {
-      const field = (key,label,type,opts) => settingsField(operation,key,label,type,{...opts,commit:true,change:libraryUpdated});
-      return details(operation.label || 'Новая операция',box('case-body stack',
-        field('label','Название в каталоге'),field('name','Название в документе'),field('code','Код вмешательства'),
-        field('diagnosis','Диагноз и код МКБ','textarea'),field('complaint','Жалобы','textarea'),field('local','Локальный статус','textarea'),
-        field('duration','Расчётная продолжительность, мин','number',{min:0,max:1440}),
-        field('group','Группа','select',{choices:profile.groups.map(g => [g,g])}),
-        check('Трёхкратная подготовка поля в общей вводной',operation.prep,on => { operation.prep = on; libraryUpdated(); }),
-        check('Предлагать ночёвку',operation.overnight,on => { operation.overnight = on; libraryUpdated(); }),
-        check('Поля эндопротезов',operation.implants,on => { operation.implants = on; libraryUpdated(); }),
-        field('position','Положение на операционном столе','textarea'),
-        field('stage','Этап протокола, включая локальное закрытие','textarea'),
-        field('final','Повязка этапа','textarea'),
-        check('Можно объединять повязку с другими этапами лица',operation.shared,value => {
-          operation.shared = value ? 'face-compression' : '';
-          libraryUpdated();
-        }),
-        button('Удалить операцию',() => {
-          if (!window.confirm('Удалить операцию из этого профиля?')) return;
-          profile.operations = profile.operations.filter(x => x !== operation);
-          profile.sets.forEach(set => { set.operations = set.operations.filter(id => id !== operation.id); });
-          current.queue = current.queue.filter(id => id !== operation.id);
-          libraryUpdated();
-          renderSettings();
-        })
-      ),'case-card',!operation.label);
+function renderSettings(){
+  const host=$("personal-dialog");
+  const heading=element("h2",settingsTabs[settingsView]);
+  const tabs=container("quick",...Object.entries(settingsTabs).map(([key,label])=>
+    action(label,()=>showSettings(key),"qchip"+(key===settingsView?" on":""))));
+  const view={header:editHeader,staff:editStaff,operations:editLibrary,recommendations:editRecommendations,export:editExport}[settingsView];
+  host.replaceChildren(container("prefs-title",heading,action("Закрыть",()=>host.close())),themeChoices,tabs,view());
+}
+function editHeader(){
+  const h=profile.header;
+  const update=()=>{saveProfile();generate();};
+  const lines=h.lines.map((line,i)=>{
+    const move=by=>{
+      [h.lines[i],h.lines[i+by]]=[h.lines[i+by],h.lines[i]];
+      update();renderSettings();
+    };
+    const up=action("↑",()=>move(-1)), down=action("↓",()=>move(1));
+    up.disabled=i===0;down.disabled=i===h.lines.length-1;
+    return container("prefs-line",field("Строка "+(i+1),line,value=>{h.lines[i]=value;update();}),up,down,
+      action("Убрать",()=>{h.lines.splice(i,1);update();renderSettings();}));
+  });
+  const paste=field("Вставить шапку из Word","",()=>{},"textarea");
+  const logo=element("img","","clinic-logo");
+  logo.alt="Логотип";
+  if(h.logo)logo.src=h.logo;
+  return container("prefs-stack",...lines,paste,container("quick",
+    action("Добавить вставленные строки",()=>{
+      const text=paste.querySelector("textarea").value.trimEnd();
+      if(text){h.lines.push(...text.split(/\r?\n/));update();renderSettings();}
+    }),
+    action("Добавить строку",()=>{h.lines.push("");saveProfile();renderSettings();})),
+    container("row2",...Object.entries(headerFields).map(([key,label])=>field(label,h[key],value=>{h[key]=value;update();}))),
+    fileField("Логотип (PNG или JPEG до 550 КБ)","image/png,image/jpeg",async file=>{
+      if(!["image/png","image/jpeg"].includes(file.type)||file.size>550000)throw Error("Выберите PNG или JPEG до 550 КБ");
+      const url=await new Promise((resolve,reject)=>{
+        const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(file);
+      });
+      const image=new Image();image.src=url;
+      try{await image.decode();}catch{throw Error("Изображение не удалось открыть");}
+      h.logo=url;update();renderSettings();
+    }),
+    h.logo&&container("quick",logo,action("Убрать логотип",()=>{h.logo="";update();renderSettings();})));
+}
+function editStaff(){
+  return container("prefs-stack",...profile.staff.map(item=>panel(item.name||"Новый сотрудник",
+    container("sec-body prefs-stack",selectField("Роль",item.role,Object.entries(staffRoles),value=>{item.role=value;saveProfile();}),
+      ...Object.entries({name:"ФИО",position:"Должность",phone:"Телефон"}).map(([key,label])=>
+        field(label,item[key],value=>{item[key]=value;saveProfile();})),
+      action("Удалить сотрудника",()=>{profile.staff=profile.staff.filter(person=>person!==item);saveProfile();renderSettings();})),!item.name)),
+    action("Добавить сотрудника",()=>{profile.staff.push({id:uid(),role:"surgeon",name:"",position:"",phone:""});saveProfile();renderSettings();}));
+}
+function editLibrary(){
+  const groups=profile.groups.map(group=>{
+    const name=field("Название группы",group,value=>{
+      const renamed=value.trim();
+      if(!renamed||profile.groups.includes(renamed))return;
+      profile.groups[profile.groups.indexOf(group)]=renamed;
+      Object.values(OPS).filter(op=>op.group===group).forEach(op=>op.group=renamed);
+      saveProfile();renderSettings();
+      openLibraryGroup(renamed);
+    },"text","change");
+    const operations=Object.entries(OPS).filter(([,op])=>op.group===group).map(([key,op])=>{
+      const edit=(prop,label,type="text")=>field(label,op[prop],value=>{op[prop]=value;saveProfile();},type);
+      return panel(op.label||"Новая операция",container("sec-body prefs-stack",
+        selectField("Группа",op.group,profile.groups.map(g=>[g,g]),value=>{op.group=value;saveProfile();renderSettings();openLibraryGroup(value);}),
+        edit("label","Название в каталоге"),edit("name","Название в документе"),
+        edit("diag","Диагноз и код МКБ","textarea"),edit("code","Код вмешательства"),
+        edit("local","Локальный статус","textarea"),edit("complaint","Жалобы","textarea"),
+        edit("position","Положение пациента"),edit("protocol","Этап протокола с местным завершением","textarea"),
+        edit("finish","Повязка этапа","textarea"),
+        toggleField("Повязка может быть общей для этапов лица",op.shared,value=>{op.shared=value;saveProfile();}),
+        action("Удалить операцию",()=>{removeOperation(key);saveProfile();renderSettings();openLibraryGroup(group);})
+      ),!op.label);
     });
-    return details(group,box('case-body stack',groupName,...cards,box('actions',
-      button('Добавить операцию',() => {
-        profile.operations.push({id:uid(),group,label:'',name:'',code:'',diagnosis:'',complaint:'',local:'',duration:0,
-          zone:'',implants:false,overnight:false,prep:false,position:'',stage:'',harvest:'',final:'',shared:''});
-        libraryUpdated();
-        renderSettings();
-        [...$('settings').querySelectorAll('details')].find(el => el.firstChild.textContent === group).open = true;
+    const section=panel(group,container("sec-body prefs-stack",name,...operations,container("quick",
+      action("Добавить операцию",()=>{
+        OPS[uid()]={group,label:"",name:"",diag:"",code:"",local:"",protocol:"",dur:40};
+        saveProfile();renderSettings();openLibraryGroup(group);
       }),
-      button('Удалить группу',() => {
-        if (!window.confirm('Удалить группу и её операции из этого профиля?')) return;
-        const ids = new Set(profile.operations.filter(op => op.group === group).map(op => op.id));
-        profile.operations = profile.operations.filter(op => !ids.has(op.id));
-        profile.groups = profile.groups.filter(name => name !== group);
-        profile.sets.forEach(set => { set.operations = set.operations.filter(id => !ids.has(id)); });
-        current.queue = current.queue.filter(id => !ids.has(id));
-        libraryUpdated();
-        renderSettings();
+      action("Удалить группу",()=>{
+        if(!confirm("Удалить группу и все её операции?"))return;
+        Object.keys(OPS).filter(key=>OPS[key].group===group).forEach(removeOperation);
+        profile.groups=profile.groups.filter(x=>x!==group);
+        saveProfile();renderSettings();
       })
     )));
+    section.dataset.group=group;
+    return section;
   });
-  const newName = input('Название новой группы','',() => {},'text');
-  return box('stack',...entries,newName,button('Добавить группу',() => {
-    const name = str(newName.querySelector('input').value);
-    if (name && !profile.groups.includes(name)) {
-      profile.groups.push(name);
-      libraryUpdated();
-      renderSettings();
+  const groupName=field("Название новой группы","",()=>{});
+  return container("prefs-stack",...groups,groupName,action("Добавить группу",()=>{
+    const name=groupName.querySelector("input").value.trim();
+    if(name&&!profile.groups.includes(name)){
+      profile.groups.push(name);saveProfile();renderSettings();openLibraryGroup(name);
     }
   }));
 }
-function settingsSets() {
-  const cards = profile.sets.map(set => {
-    const entries = input('Тексты назначений, по одному на строку',set.items.join('\n'),value => {
-      set.items = unique(value.split('\n'));
-      saveProfiles();
-      renderPrescriptions();
-    },'textarea');
-    const bindings = profile.groups.map(group => details(group,box('case-body stack',
-      ...profile.operations.filter(op => op.group === group).map(op => check(op.label,set.operations.includes(op.id),on => {
-        if (on) set.operations.push(op.id);
-        else set.operations = set.operations.filter(id => id !== op.id);
-        saveProfiles();
-        renderPrescriptions();
-      }))
-    )));
-    return details(set.name || 'Новый набор',box('case-body stack',settingsField(set,'name','Название набора','text',{change:renderPrescriptions}),entries,
-      node('h4','','Привязать к операциям'),...bindings,
-      button('Удалить набор',() => {
-        profile.sets = profile.sets.filter(x => x !== set);
-        saveProfiles();
-        renderPrescriptions();
-        renderSettings();
+function openLibraryGroup(group){
+  const section=[...$("personal-dialog").querySelectorAll("[data-group]")].find(el=>el.dataset.group===group);
+  if(section)section.open=true;
+}
+function removeOperation(key){
+  delete OPS[key];
+  removeFromQueue(key);
+  profile.recommendations.forEach(r=>{r.ops=r.ops.filter(id=>id!==key);});
+}
+function editRecommendations(){
+  const cards=profile.recommendations.map(item=>{
+    const bindings=profile.groups.map(group=>{
+      const choices=Object.entries(OPS).filter(([,op])=>op.group===group).map(([key,op])=>
+        toggleField(op.label,item.ops.includes(key),value=>{
+          item.ops=value?[...item.ops,key]:item.ops.filter(id=>id!==key);
+          saveProfile();
+        }));
+      return panel(group,container("sec-body prefs-stack",...choices));
+    });
+    return panel(item.label||"Новый набор",container("sec-body prefs-stack",
+      field("Название",item.label,value=>{item.label=value;saveProfile();}),
+      field("Назначения, по одному на строку",item.items.join("\n"),value=>{
+        item.items=value.split("\n").map(x=>x.trim()).filter(Boolean);saveProfile();
+      },"textarea"),
+      panel("Привязать к операциям",container("sec-body",...bindings)),
+      action("Удалить набор",()=>{
+        profile.recommendations=profile.recommendations.filter(r=>r!==item);
+        saveProfile();renderSettings();
       })
-    ),'case-card',!set.name);
+    ),!item.label);
   });
-  return box('stack',...cards,button('Добавить набор',() => {
-    profile.sets.push({id:uid(),name:'',items:[],operations:[]});
-    saveProfiles();
-    renderSettings();
+  return container("prefs-stack",...cards,action("Добавить набор",()=>{
+    profile.recommendations.push({id:uid(),label:"",items:[],ops:[]});
+    saveProfile();renderSettings();
   }));
 }
-function settingsExport() {
-  let omitContacts = true;
-  return box('stack',
-    importedFile('Импорт профиля из JSON','application/json,.json',async file => {
-      if (file.size > 5_000_000) throw new Error('Файл профиля слишком большой.');
-      let data;
-      try { data = JSON.parse(await file.text()); } catch { throw new Error('Не удалось прочитать JSON профиля.'); }
-      if (data?.version !== PROFILE_VERSION || !Array.isArray(data.profile?.operations) || !Array.isArray(data.profile?.groups)) {
-        throw new Error('Формат профиля не поддерживается.');
-      }
-      const imported = cleanProfile(data.profile);
-      imported.id = uid();
-      profiles.push(imported);
-      switchProfile(imported);
+function editExport(){
+  let stripPhones=false;
+  return container("prefs-stack",
+    fileField("Импорт настроек из JSON",".json,application/json",async file=>{
+      if(file.size>5000000)throw Error("Файл настроек слишком большой");
+      const data=JSON.parse(await file.text());
+      if(data?.version!==1||!Array.isArray(data.profile?.groups)||!data.profile?.operations)throw Error("Формат настроек не поддерживается");
+      profile=readProfile(data.profile);saveProfile();refreshProfile();renderSettings();
     }),
-    button('Экспорт профиля (JSON)',() => download(new Blob([JSON.stringify({version:PROFILE_VERSION,profile:cleanProfile(profile)},null,2)],
-      {type:'application/json'}),'МИС Local профиль.json')),
-    check('Убрать телефоны бригады из HTML',omitContacts,on => { omitContacts = on; }),
-    button('Скачать мой конструктор',() => {
-      const portable = cleanProfile(profile);
-      if (omitContacts) portable.staff.forEach(person => { person.phone = ''; });
-      const embedded = JSON.stringify({scope:uid(),profile:portable}).replaceAll('<','\\u003c');
-      const content = pristineHTML.replace(/(<script type="application\/json" id="embedded-profile">)[\s\S]*?(<\/script>)/,
-        (_,start,end) => start + embedded + end);
-      download(new Blob([content],{type:'text/html;charset=utf-8'}),'МИС Local.html');
-    },'primary')
+    action("Экспорт настроек JSON",()=>downloadFile(JSON.stringify({version:1,profile:readProfile(profile)},null,2),"application/json","МИС Local настройки.json")),
+    toggleField("Убрать телефоны бригады из HTML",stripPhones,value=>{stripPhones=value;}),
+    action("Скачать мой конструктор",()=>{
+      const portable=readProfile(profile);
+      if(stripPhones)portable.staff.forEach(person=>{person.phone="";});
+      const payload=JSON.stringify({scope:uid(),profile:portable}).replaceAll("<","\\u003c");
+      const html=pristineHTML.replace(/(<script type="application\/json" id="portable-profile">)[\s\S]*?(<\/script>)/,
+        (_,start,end)=>start+payload+end);
+      downloadFile(html,"text/html;charset=utf-8","МИС Local.html");
+    })
   );
 }
