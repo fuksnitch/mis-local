@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>МИС Local</title>
+<link rel="icon" href="data:,">
+<style>/* STYLE */</style>
+</head>
+<body>
+<aside id="form" class="panel" aria-label="Форма истории болезни">
+  <header class="brand"><span class="mark" aria-hidden="true">+</span><h1>МИС Local</h1><button id="settings-open">Настройки</button></header>
+  <div class="form-scroll">
+    <div class="seg" aria-label="Режим">
+      <button id="history-mode" aria-pressed="true">История болезни</button>
+      <button id="exam-mode" aria-pressed="false">Осмотр</button>
+    </div>
+    <div id="form-sections"></div>
+    <button id="new-case">Новый пациент</button>
+  </div>
+</aside>
+<main id="documents">
+  <header class="toolbar">
+    <div><h2>Документы</h2><span id="doc-status" class="hint" role="status"></span></div>
+    <button id="download-word" class="primary" disabled>Скачать Word</button>
+  </header>
+  <nav id="doc-nav" aria-label="Документы"></nav>
+  <div id="sheets"></div>
+</main>
+<nav class="mobile-nav" aria-label="Панели"><a href="#form">Форма</a><a href="#documents">Документы</a></nav>
+<dialog id="settings"></dialog>
+<script type="application/json" id="embedded-profile">null</script>
+<script>/* SCRIPT */</script>
+</body>
+</html>
