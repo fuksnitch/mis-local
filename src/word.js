@@ -33,6 +33,7 @@ function blocksOf(bodyEl){
   return out;
 }
 function bodyToWordML(bodyEl,breakBefore,pageIndex){
+  if(bodyEl.querySelector(".cap-sheet"))return capriniWord(bodyEl.firstElementChild,breakBefore);
   let out="";
   blocksOf(bodyEl).forEach((p,i)=>{
     const st=(p.getAttribute("style")||"")+";"+(p.getAttribute("align")?"text-align:"+p.getAttribute("align"):"");

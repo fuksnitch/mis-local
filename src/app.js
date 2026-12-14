@@ -318,7 +318,9 @@ function updateHints(){
   $("hAge").textContent=age!==null&&age>=0&&age<130?age+" "+yearsWord(age):"";
   $("hSex").textContent=c.fio&&$("sex").value==="auto"?(c.sex==="m"?"муж.":"жен.")+" - по ФИО":"";
   const hh=parseFloat(c.height)/100,w=parseFloat(c.weight);
-  $("hBmi").textContent=hh>0&&w>0?"ИМТ "+(w/hh/hh).toFixed(1).replace(".",","):"";
+  const bmi=hh>0&&w>0?w/hh/hh:null;
+  $("hBmi").textContent=bmi!==null?"ИМТ "+bmi.toFixed(1).replace(".",","):"";
+  caprini.read(c.dob,bmi,$("hBmi").textContent,c.opStart,c.opEnd);
   $("hAnest").textContent=$("anest").value==="auto"&&c.sel.length?"→ "+(c.anest==="eth"?"КЭТН":"ЛМА"):"";
   const n=ops.length, ot=opTimes(c,ops), dc=docCount(c);
   $("hOpEnd").textContent=c.opEnd||!n?"":"авто "+minToHM(ot.e);
@@ -366,9 +368,9 @@ function buildNav(){
 function generate(){
   const {c,ops}=updateHints();
   if(mode==="exam")return showParts(exams.map((ex,i)=>buildExamDoc(c,ops,ex,i,exams[i-1])));
-  if(!ops.length)return showParts([]);
+  if(!ops.length)return showParts(caprini.sheets());
   showParts((c.consult?buildConsults(c):[]).concat([buildPrimary(c,ops),buildPreop(c,ops),buildProtocol(c,ops)],
-    buildExams(c,ops),buildDischarges(c,ops)));
+    buildExams(c,ops),buildDischarges(c,ops),caprini.sheets()));
 }
 function schedule(){ generate(); }
 const INPUT_IDS=["fio","card","dob","dop","sex","blood","height","weight","allergy","habits","past","therapy","heredity","implHist","concom","compl","anamnesis","labs",
@@ -407,6 +409,7 @@ const PATIENT_DEFAULTS={fio:"",card:"",dob:"",height:"",weight:"",anamnesis:"",l
   hrAdm:"76",bpAdm:"120/70",tAdm:"36,6",hrPost:"72",bpPost:"100/60",tPost:"36,6",hrDis:"72",bpDis:"105/60",tDis:"36,6",
   dConsult2:"",nights:"1",anest:"auto",opFilter:""};
 $("newPatient").addEventListener("click",()=>{
+  caprini.reset();
   Object.entries(PATIENT_DEFAULTS).forEach(([id,v])=>$(id).value=v);
   document.querySelectorAll("#ops input,#lipoZones input").forEach(i=>i.checked=false);
   operationQueue.length=0; documentEdits.clear(); protocolEdits.clear();

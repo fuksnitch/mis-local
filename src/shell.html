@@ -222,6 +222,7 @@
           </div>
           <div class="hint">Идёт в предоперационный эпикриз и оба выписных эпикриза.</div>
         </div>
+        <button type="button" class="ghost addbtn" id="capOpen">Шкала Каприни <span id="capStatus"></span> →</button>
       </div>
     </details>
 
@@ -391,6 +392,37 @@
 <div id="toast" role="status" aria-live="polite"></div>
 
 
+<main id="capPage" hidden aria-labelledby="capHeading">
+  <div class="cap-wrap">
+    <button type="button" class="ghost" id="capBack">← Вернуться к истории</button>
+    <h1 id="capHeading">Оценка риска ВТЭО по шкале Каприни</h1>
+    <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC6714938/" target="_blank" rel="noopener noreferrer">Caprini RAM 2013 · Cronin и соавт., 2019</a>
+    <section class="cap-settings">
+      <div class="fld">
+        <label for="capDate">Дата оценки</label>
+        <input type="date" id="capDate">
+      </div>
+      <div class="fld">
+        <label for="capTiming">Время всей операции в разделе «Госпитализация»</label>
+        <select id="capTiming">
+          <option value="">Неизвестно · оценить вручную</option>
+          <option value="plan">План с учётом анестезии</option>
+          <option value="actual">Факт с учётом анестезии</option>
+        </select>
+      </div>
+      <div id="capTimeNote" role="status"></div>
+    </section>
+    <p>Цветом выделены автоматические отметки. ИМТ сравнивается с порогами до округления.
+      Оставьте «—», если данных нет. В сумму входят только подтверждённые факторы.
+      Изменения попадут в комплект после нажатия кнопки внизу.</p>
+    <div id="capFactors"></div>
+    <footer>
+      <div aria-live="polite"><strong id="capTotal"></strong><small id="capPending"></small></div>
+      <button type="button" class="ghost" id="capRemove" hidden>Убрать лист</button>
+      <button type="button" class="tbtn primary" id="capInclude">Добавить в комплект</button>
+    </footer>
+  </div>
+</main>
 <dialog id="personal-dialog"></dialog>
 <script type="application/json" id="portable-profile">null</script>
 <script>/* SCRIPT */</script>
