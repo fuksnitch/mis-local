@@ -100,9 +100,12 @@ const caprini=(()=>{
   function snapshot(){
     const title=$("capHeading").textContent;
     const stamp=date.value?fmtDMY(new Date(date.value+"T00:00:00")):"—";
-    const heading='<div style="text-align:center"><b>'+title+'</b></div>'+
-      '<div>Caprini RAM 2013 · Cronin и соавт., 2019 · DOI 10.1177/1076029619838052</div>'+
-      '<div><b>Дата оценки: </b>'+esc(stamp)+'</div>';
+    const heading='<div><b>Дата оценки: </b>'+esc(stamp)+'</div>'+
+      '<div><b>ФИО пациента: </b>'+esc(val("fio")||"—")+'</div>'+
+      '<div><b>Номер карты: </b>'+esc(val("card")||"—")+'</div>'+
+      '<div><b>ФИО врача: </b>'+esc(val("capAssessor")||"—")+'</div>'+
+      '<div style="text-align:center"><b>'+title+'</b></div>'+
+      '<div>Caprini RAM 2013 · Cronin и соавт., 2019 · DOI 10.1177/1076029619838052</div>';
     let table='<table><thead><tr><th>Фактор риска</th><th>Вес</th><th>Отметка</th><th>Баллы</th></tr></thead><tbody>';
     for(const group of capriniGroups){
       table+='<tr><th colspan="4">'+esc(groupHeading(group))+'</th></tr>';
@@ -161,6 +164,7 @@ const caprini=(()=>{
       $("capFactors").replaceChildren();
       timing.value="";
       date.value="";
+      $("capAssessor").value="";
     }
   };
 })();

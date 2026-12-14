@@ -9,6 +9,8 @@ from playwright.sync_api import sync_playwright
 from browser import NS, ROOT, URL, download, pick, titles, word_details
 
 TITLE = 'Оценка риска ВТЭО по шкале Каприни'
+CARD = 'ТЕСТ-007 & 12'
+ASSESSOR = 'Оценочная Анна Тестовна'
 
 
 def test_boundaries(page):
@@ -112,15 +114,28 @@ def check_sheet(page, first, extra):
     root, _ = word_details(extra)
     body = root.find('w:body', NS)
     heading = next(i for i, node in enumerate(body) if ''.join(node.itertext()) == TITLE)
-    assert body[heading].find('w:pPr/w:pageBreakBefore', NS) is not None
+    start = heading - 4
+    expected = ['Дата оценки: 12.04.2030', 'ФИО пациента: Тестовая Пример Антоновна',
+                'Номер карты: '+CARD, 'ФИО врача: '+ASSESSOR, TITLE]
+    assert [''.join(n.itertext()) for n in body[start:heading+1]] == expected
+    assert body[start].find('w:pPr/w:pageBreakBefore', NS) is not None
+    assert all(n.find('w:pPr/w:pageBreakBefore', NS) is None for n in body[start+1:heading+1])
+    assert all(n.find('w:pPr/w:jc', NS) is None for n in body[start:heading])
+    assert body[heading].find('w:pPr/w:jc', NS).get('{'+NS['w']+'}val') == 'center'
     table = body.find('w:tbl', NS)
     assert table.find('w:tr/w:trPr/w:tblHeader', NS) is not None
     cells = [[''.join(cell.itertext()) for cell in row.findall('w:tc', NS)]
              for row in table.findall('w:tr', NS)]
     preview = page.locator('.cap-sheet')
+    lines = preview.locator(':scope > div').evaluate_all(
+        'nodes=>nodes.slice(0,5).map(n=>[n.textContent,getComputedStyle(n).textAlign])')
+    assert [line for line, _ in lines] == expected
+    assert all(align in ('left', 'start') for _, align in lines[:4]) and lines[4][1] == 'center'
+    assert preview.inner_text().count('Дата оценки:') == 1
+    assert 'Хирург Учебный' not in preview.inner_text()
     assert cells == preview.locator('tr').evaluate_all('rows=>rows.map(r=>[...r.cells].map(c=>c.textContent))')
     assert [row[1] for row in cells[1:] if len(row) == 4] == ['1']*21+['2']*6+['3']*4+['5']*5
-    assert ''.join(''.join(n.itertext()) for n in body[heading:-1]) == preview.text_content()
+    assert ''.join(''.join(n.itertext()) for n in body[start:-1]) == preview.text_content()
     assert 'Дата оценки: 12.04.2030' in preview.inner_text()
     assert 'Caprini RAM 2013' in preview.inner_text()
     assert 'Сумма баллов: 5' in preview.inner_text()
@@ -130,6 +145,9 @@ def check_sheet(page, first, extra):
 def test_bundle(page, directory, routes):
     loc = page.locator
     loc('#fio').fill('Тестовая Пример Антоновна')
+    loc('#card').fill(CARD)
+    loc('#secTeam > summary').click()
+    loc('#doctor').fill('Хирург Учебный')
     loc('#dob').fill('1969-04-12')
     pick(page, 'blef_up', 'верхних век')
     pick(page, 'temporal', 'височный лифтинг')
@@ -152,6 +170,8 @@ def test_bundle(page, directory, routes):
     markup = loc('.sheet').evaluate_all('nodes=>nodes.map(n=>n.outerHTML)')
     first = download(page, loc('#docxBtn'), directory/'original.docx')
     loc('#capOpen').click()
+    assert loc('#capAssessor').input_value() == ''
+    loc('#capAssessor').fill(ASSESSOR)
     loc('#capDate').fill('2030-04-12')
     assert '75 мин' in loc('#capTimeNote').inner_text()
     assert loc('#capTotal').inner_text() == 'Сумма баллов: 5'
@@ -182,6 +202,7 @@ def test_bundle(page, directory, routes):
     portable = download(page, page.get_by_role('button', name='Скачать мой конструктор'), directory/'portable.html')
     settings = download(page, page.get_by_role('button', name='Экспорт настроек JSON'), directory/'settings.json')
     for file in (portable, settings):
+        assert ASSESSOR not in file.read_text()
         assert '2030-04-12' not in file.read_text()
         assert 'Тестовая Пример Антоновна' not in file.read_text()
     page.keyboard.press('Escape')
@@ -192,6 +213,16 @@ def test_bundle(page, directory, routes):
     loc('#capInclude').click()
     loc('#newPatient').click()
     assert titles(page) == []
+    assert loc('#fio').input_value() == loc('#card').input_value() == ''
+    loc('#fio').fill('Новый Пациент')
+    loc('#capOpen').click()
+    assert loc('#capAssessor').input_value() == ''
+    loc('#capInclude').click()
+    fresh, _ = word_details(download(page, loc('#docxBtn'), directory/'fresh.docx'))
+    text = ''.join(fresh.itertext())
+    assert 'ФИО пациента: Новый Пациент' in text and 'ФИО врача: —' in text and 'Номер карты: —' in text
+    assert all(old not in text for old in (ASSESSOR, CARD, 'Тестовая Пример Антоновна', 'Хирург Учебный'))
+    assert ASSESSOR not in page.evaluate('JSON.stringify(localStorage)')
     assert '2030-04-12' not in page.evaluate('JSON.stringify(localStorage)')
 
     routes[URL+'offline'] = portable

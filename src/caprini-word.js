@@ -27,5 +27,5 @@ function capriniWord(sheet,breakBefore){
     }
     return xml+'</w:tbl>';
   }
-  return [...sheet.children].map((node,i)=>node.tagName==="TABLE"?table(node):paragraph(node,i===0,i===0)).join("");
+  return [...sheet.children].map((node,i)=>node.tagName==="TABLE"?table(node):paragraph(node,node.style.textAlign==="center",i===0)).join("");
 }
