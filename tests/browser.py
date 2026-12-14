@@ -156,7 +156,9 @@ def test(browser, tmp):
     assert page.locator('#doctor, #assistant, #nurse').evaluate_all('(fields)=>fields.every(el=>!el.value)')
     assert page.get_by_text('Быстрый выбор', exact=True).count() == 0
     assert page.locator('.sheet').count() == 0
-    assert page.locator('#rec-options option').count() == 0
+    assert page.locator('#rec-options option').count() == 17
+    assert page.locator('#recList').inner_text().strip() == ''
+    assert page.locator('#primaryDiagnosis').count() == 0
     assert page.locator('#abx').input_value() == page.locator('#abxOut').input_value() == ''
     page.locator('#fio').fill('Пациент Модельный')
     page.locator('#dob').fill('1990-02-10')
@@ -224,15 +226,17 @@ def test(browser, tmp):
         assert diagnosis.startswith('Основное заболевание: Z41.1 ')
         assert diagnosis.count('Z41.1') == 1
         assert 'верхних век' in diagnosis and 'нижних век' in diagnosis
-    page.locator('#primaryDiagnosis').fill('Формулировка врача')
+    page.locator('#diag1').fill('Формулировка первого врача')
+    page.locator('#diag2').fill('Формулировка второго врача')
     manual_diagnosis_word = download(page,page.locator('#docxBtn'),tmp/'manual-diagnosis.docx')
     manual_text = assert_document(manual_diagnosis_word,6)
     assert [text for text in manual_text if text.startswith('Основное заболевание:')] == [
-        'Основное заболевание: Формулировка врача'] * 7
+        'Основное заболевание: Формулировка первого врача. Формулировка второго врача.'] * 7
     assert not any('Z41.1' in text for text in manual_text)
     assert any(text.startswith('Осложнения основного заболевания:') for text in manual_text)
     assert any(text.startswith('Сопутствующие заболевания:') for text in manual_text)
-    page.locator('#primaryDiagnosis').fill('')
+    page.locator('[data-for=diag1]').click()
+    page.locator('[data-for=diag2]').click()
     for key in ['blef_up','blef_trans','pinch','temporal']:
         rows = protocol(page).locator(f'[data-edit-key^="stage-{key}-"]')
         assert rows.count() >= 2

@@ -125,7 +125,7 @@ function prepare(){
     if(op.ext||!$(id).dataset.dirty)return [op];
     return op===group[0]?[{...op,diag:group===first?firstDx:secondDx}]:[];
   });
-  c.diagAll=c.primaryDiagnosis||diagText(orderedSummary);
+  c.diagAll=diagText(orderedSummary);
   c.localAll=[$("local1").dataset.dirty||$("local2").dataset.dirty?firstLocal+" "+secondLocal:localOf(regular),c.ext?.local].filter(Boolean).join(" ").trim()||BLANK;
   const parts=ops.length?protocolParts(c,ops):{intro:"",stages:[],final:""};
   c.protoLines=protocolEditor(parts);

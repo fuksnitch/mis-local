@@ -119,7 +119,7 @@ function buildExamDoc(c,ops,ex,i,prev){
   h+=PB()+BL('ЛОКАЛЬНЫЙ СТАТУС:',esc(exLocal(c,ex)));
   const done=noshow?[]:exOrdered(ex,"done").map(x=>x.t).concat(ex.cus.done);
   if(done.length)h+=BL('Выполнено:',esc(done.join(", ")+"."));
-  h+=PB()+BL('Основное заболевание:',esc(c.diagAll))+BL('Осложнения основного:',esc(exDx(c,ex)))
+  h+=PB()+BL('Основной диагноз:',esc(c.diagAll))+BL('Осложнения основного:',esc(exDx(c,ex)))
     +BL('Сопутствующий диагноз:',esc(c.concom))
     +BL('Обоснование предварительного диагноза (диагноза при поступлении):',noshow?'диагноз поставлен на основании данных предыдущих обследований и медицинской документации':T.justify);
   h+=PB();

@@ -223,7 +223,6 @@ function collect(){
     consult:$("consult").checked, dConsult:$("dConsult").value?new Date($("dConsult").value+"T00:00:00"):null,
     bloodLoss:$("bloodLoss").value, phone:val("phone"),
     abx:val("abx"), abxOut:val("abxOut"),
-    primaryDiagnosis:val("primaryDiagnosis"),
     doctor:val("doctor")||BLANK, position:val("position")||"Врач - пластический хирург",
     doc2:$("doc2On").checked?{name:val("doctor2")||BLANK,position:val("position2")||"Врач - пластический хирург",phone:val("phone2"),assistant:val("assistant2")}:null,
     ops2:ops2Sel,
@@ -376,7 +375,7 @@ function schedule(){ generate(); }
 const INPUT_IDS=["fio","card","dob","dop","sex","blood","height","weight","allergy","habits","past","therapy","heredity","implHist","concom","compl","anamnesis","labs",
  "anest","overnight","nights","implBrand","implVol","implRef","implSnR","implSnL","lipoInf","lipoAsp","chronic","hrAdm","bpAdm","tAdm","hrPost","bpPost","tPost","hrDis","bpDis","tDis",
  "tOpStart","tOpEnd","tPrimary","tPreop","tEve","tMor","tDay","tDisch","consult","dConsult",
- "bloodLoss","phone","abx","abxOut","primaryDiagnosis","doctor","assistant","position","nurse","anesth","anesNurse",
+ "bloodLoss","phone","abx","abxOut","doctor","assistant","position","nurse","anesth","anesNurse",
  "doctor2","position2","phone2","assistant2","dConsult2",
  "extName","extPos","extPhone","extOp","extCode","extDur","extAsst","extDiag","extComplaint","extLocal","extProto"];
 INPUT_IDS.forEach(id=>{$(id).addEventListener("input",schedule);$(id).addEventListener("change",schedule);});
@@ -401,7 +400,7 @@ $("clearAnam").addEventListener("click",()=>{$("anamnesis").value="";schedule();
 $("clearLabs").addEventListener("click",()=>{$("labs").value="";schedule();$("labs").focus();});
 
 const PATIENT_DEFAULTS={fio:"",card:"",dob:"",height:"",weight:"",anamnesis:"",labs:"",tOpEnd:"",
-  extName:"",extPos:"",extPhone:"",extOp:"",extCode:"",extDur:"60",extAsst:"",extDiag:"",extComplaint:"",extLocal:"",extProto:"",primaryDiagnosis:"",
+  extName:"",extPos:"",extPhone:"",extOp:"",extCode:"",extDur:"60",extAsst:"",extDiag:"",extComplaint:"",extLocal:"",extProto:"",
   abx:"",abxOut:"",
   implVol:"",implRef:"",implSnR:"",implSnL:"",lipoInf:"",lipoAsp:"",dConsult:"",
   blood:"",sex:"auto",allergy:"отрицает",habits:"отрицает",past:"простудные, детские инфекции",therapy:"отрицает",

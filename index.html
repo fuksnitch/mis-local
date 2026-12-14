@@ -589,7 +589,6 @@
         <div class="summary hist-only" id="opSummary"></div>
         <div class="fld hist-only"><label for="bloodLoss">Кровопотеря</label><input type="text" id="bloodLoss" value="минимальная" list="dlLoss"></div>
         <div class="sub-h" style="margin-top:14px">Тексты по операциям</div>
-        <div class="fld hist-only"><label for="primaryDiagnosis">Основное заболевание</label><input id="primaryDiagnosis" type="text"></div>
         <div class="hint" style="margin:-4px 0 8px">Подставляются автоматически. Исправьте формулировку - она изменится во всех документах.</div>
         <div class="fld autofld"><div class="af-head"><label for="diag1" id="l_diag1">Диагноз</label><span class="af-tag" hidden>изменено</span><button type="button" class="af-reset" data-for="diag1" hidden>↺ сбросить</button></div><textarea id="diag1" class="auto" rows="3"></textarea><div class="hint af-warn" hidden>Операции или данные изменились после правки - проверьте текст или нажмите ↺</div></div>
         <div class="fld autofld hist-only"><div class="af-head"><label for="local1" id="l_local1">Локальный статус</label><span class="af-tag" hidden>изменено</span><button type="button" class="af-reset" data-for="local1" hidden>↺ сбросить</button></div><textarea id="local1" class="auto" rows="3"></textarea><div class="hint af-warn" hidden>Операции или данные изменились после правки - проверьте текст или нажмите ↺</div></div>
@@ -4769,7 +4768,6 @@ function collect(){
     consult:$("consult").checked, dConsult:$("dConsult").value?new Date($("dConsult").value+"T00:00:00"):null,
     bloodLoss:$("bloodLoss").value, phone:val("phone"),
     abx:val("abx"), abxOut:val("abxOut"),
-    primaryDiagnosis:val("primaryDiagnosis"),
     doctor:val("doctor")||BLANK, position:val("position")||"Врач - пластический хирург",
     doc2:$("doc2On").checked?{name:val("doctor2")||BLANK,position:val("position2")||"Врач - пластический хирург",phone:val("phone2"),assistant:val("assistant2")}:null,
     ops2:ops2Sel,
@@ -4922,7 +4920,7 @@ function schedule(){ generate(); }
 const INPUT_IDS=["fio","card","dob","dop","sex","blood","height","weight","allergy","habits","past","therapy","heredity","implHist","concom","compl","anamnesis","labs",
  "anest","overnight","nights","implBrand","implVol","implRef","implSnR","implSnL","lipoInf","lipoAsp","chronic","hrAdm","bpAdm","tAdm","hrPost","bpPost","tPost","hrDis","bpDis","tDis",
  "tOpStart","tOpEnd","tPrimary","tPreop","tEve","tMor","tDay","tDisch","consult","dConsult",
- "bloodLoss","phone","abx","abxOut","primaryDiagnosis","doctor","assistant","position","nurse","anesth","anesNurse",
+ "bloodLoss","phone","abx","abxOut","doctor","assistant","position","nurse","anesth","anesNurse",
  "doctor2","position2","phone2","assistant2","dConsult2",
  "extName","extPos","extPhone","extOp","extCode","extDur","extAsst","extDiag","extComplaint","extLocal","extProto"];
 INPUT_IDS.forEach(id=>{$(id).addEventListener("input",schedule);$(id).addEventListener("change",schedule);});
@@ -4947,7 +4945,7 @@ $("clearAnam").addEventListener("click",()=>{$("anamnesis").value="";schedule();
 $("clearLabs").addEventListener("click",()=>{$("labs").value="";schedule();$("labs").focus();});
 
 const PATIENT_DEFAULTS={fio:"",card:"",dob:"",height:"",weight:"",anamnesis:"",labs:"",tOpEnd:"",
-  extName:"",extPos:"",extPhone:"",extOp:"",extCode:"",extDur:"60",extAsst:"",extDiag:"",extComplaint:"",extLocal:"",extProto:"",primaryDiagnosis:"",
+  extName:"",extPos:"",extPhone:"",extOp:"",extCode:"",extDur:"60",extAsst:"",extDiag:"",extComplaint:"",extLocal:"",extProto:"",
   abx:"",abxOut:"",
   implVol:"",implRef:"",implSnR:"",implSnL:"",lipoInf:"",lipoAsp:"",dConsult:"",
   blood:"",sex:"auto",allergy:"отрицает",habits:"отрицает",past:"простудные, детские инфекции",therapy:"отрицает",
@@ -5143,7 +5141,7 @@ function buildExamDoc(c,ops,ex,i,prev){
   h+=PB()+BL('ЛОКАЛЬНЫЙ СТАТУС:',esc(exLocal(c,ex)));
   const done=noshow?[]:exOrdered(ex,"done").map(x=>x.t).concat(ex.cus.done);
   if(done.length)h+=BL('Выполнено:',esc(done.join(", ")+"."));
-  h+=PB()+BL('Основное заболевание:',esc(c.diagAll))+BL('Осложнения основного:',esc(exDx(c,ex)))
+  h+=PB()+BL('Основной диагноз:',esc(c.diagAll))+BL('Осложнения основного:',esc(exDx(c,ex)))
     +BL('Сопутствующий диагноз:',esc(c.concom))
     +BL('Обоснование предварительного диагноза (диагноза при поступлении):',noshow?'диагноз поставлен на основании данных предыдущих обследований и медицинской документации':T.justify);
   h+=PB();
@@ -5602,7 +5600,7 @@ function prepare(){
     if(op.ext||!$(id).dataset.dirty)return [op];
     return op===group[0]?[{...op,diag:group===first?firstDx:secondDx}]:[];
   });
-  c.diagAll=c.primaryDiagnosis||diagText(orderedSummary);
+  c.diagAll=diagText(orderedSummary);
   c.localAll=[$("local1").dataset.dirty||$("local2").dataset.dirty?firstLocal+" "+secondLocal:localOf(regular),c.ext?.local].filter(Boolean).join(" ").trim()||BLANK;
   const parts=ops.length?protocolParts(c,ops):{intro:"",stages:[],final:""};
   c.protoLines=protocolEditor(parts);
