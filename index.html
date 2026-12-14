@@ -407,6 +407,96 @@
   .recadd { grid-template-columns:minmax(0,1fr); justify-items:start; }
   .recadd input { width:100%; }
 }
+
+.about { text-align:center; color:var(--ink2); line-height:1.5; }
+.about summary, .about a {
+  display:block; min-height:44px; padding:12px 4px; color:var(--accent); cursor:pointer;
+  text-decoration:underline; text-underline-offset:3px; overflow-wrap:anywhere;
+}
+.about summary::-webkit-details-marker { display:none; }
+.about > div { padding:14px; border:1px solid var(--line); border-radius:var(--r); background:var(--card); }
+.about strong { font-size:16px; color:var(--ink); }
+.about p { margin:4px 0 8px; }
+@media print { .about { display:none; } }
+
+@media screen {
+  body.cap-open #main, body.cap-open #panel { display:none; }
+}
+@media print {
+  #capPage, #capOpen { display:none; }
+}
+#capPage { width:100%; height:100dvh; overflow:auto; font-size:14px; line-height:1.45; }
+.cap-wrap { max-width:940px; margin:auto; padding:22px 20px 0; }
+#capPage h1 { margin:22px 0 4px; font-size:clamp(21px,3vw,27px); line-height:1.25; }
+#capPage a { color:var(--accent); text-underline-offset:3px; }
+#capPage .cap-settings {
+  display:grid; grid-template-columns:1fr 2fr; column-gap:14px; margin-top:20px;
+  background:var(--card); border:1px solid var(--line); border-radius:var(--r); padding:16px;
+}
+#capTimeNote { grid-column:1/-1; color:var(--ink2); }
+#capPage p { color:var(--ink2); }
+#capPage select, #capPage input {
+  font:inherit; min-height:40px; width:100%; min-width:0; padding:5px 7px;
+  border-radius:var(--r-sm); border:1px solid var(--line2); color:var(--ink); background:var(--card);
+}
+#capPage table { width:100%; table-layout:fixed; border-spacing:0; background:var(--card); border-radius:var(--r); border:1px solid var(--line); }
+#capPage caption { text-align:left; font-size:16px; font-weight:700; padding:18px 0 9px; }
+#capPage th, #capPage td { padding:10px 14px; text-align:left; overflow-wrap:anywhere; }
+#capPage thead th { color:var(--ink2); font-size:12px; }
+#capPage th:nth-child(2) { width:150px; }
+#capPage tr > :last-child { width:76px; text-align:center; }
+#capPage tbody th { font-weight:500; }
+#capPage tbody :is(th,td) { border-top:1px solid var(--line); }
+#capPage small, #capPage th span { display:block; font-size:12px; color:var(--ink2); font-weight:400; }
+#capPage th span, #capPage .cap-yes td:last-child { color:var(--accent); font-weight:700; }
+#capPage .cap-auto { background:var(--accent-soft); }
+#capPage select:disabled { appearance:none; background:transparent; color:var(--accent); opacity:1; font-weight:600; border:none; }
+#capPage td input { margin-top:6px; }
+#capPage footer {
+  display:flex; flex-wrap:wrap; gap:10px; align-items:center; position:sticky; bottom:0;
+  background:var(--panel); padding:14px 12px max(14px,env(safe-area-inset-bottom));
+  border-top:1px solid var(--line2); margin-top:16px; box-shadow:0 -5px 10px #18212b08;
+}
+#capPage footer div { margin-right:auto; }
+#capPage strong { font-size:17px; }
+#capPage button { min-height:42px; }
+#capPage [hidden] { display:none; }
+.cap-sheet table { border-collapse:collapse; width:100%; table-layout:fixed; line-height:1.15; }
+.cap-sheet thead { display:table-header-group; }
+.cap-sheet tr { break-inside:avoid; }
+.cap-sheet :is(th,td) { border:1px solid #777; padding:0 5pt; overflow-wrap:anywhere; text-align:center; }
+.cap-sheet tr > :first-child { text-align:left; }
+.cap-sheet th:nth-child(2) { width:7.3%; }
+.cap-sheet th:nth-child(3) { width:15%; }
+.cap-sheet th:nth-child(4) { width:10.4%; }
+@media (max-width:600px) {
+  .cap-wrap { padding:12px 10px 0; }
+  #capPage .cap-settings { grid-template-columns:1fr; padding:12px; }
+  #capPage th, #capPage td { padding:9px; }
+  #capPage th:nth-child(2) { width:124px; }
+  #capPage tr > :last-child { width:62px; }
+  #capPage select, #capPage input { min-height:44px; padding:3px; }
+  #capPage footer { gap:6px; margin-inline:-10px; padding:8px 10px max(8px,env(safe-area-inset-bottom)); }
+  #capPage footer div { flex-basis:100%; display:flex; align-items:center; justify-content:space-between; gap:6px; }
+  #capPage strong { font-size:14px; }
+  #capPage button { padding:7px; margin:0; }
+  #capInclude { flex:1; justify-content:center; }
+  .cap-sheet { margin-left:-1.5cm; font-size:10pt; }
+  .cap-sheet :is(th,td) { padding:3px; }
+  .cap-sheet th:nth-child(2) { width:12%; }
+  .cap-sheet th:nth-child(3) { width:20%; }
+  .cap-sheet th:nth-child(4) { width:19%; }
+}
+@media screen and (max-width:480px) {
+  #capPage :is(table,caption,tbody) { display:block; }
+  #capPage thead { position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden; }
+  #capPage tbody tr { display:grid; grid-template-columns:1fr auto; align-items:center; }
+  #capPage tbody th { grid-column:1/-1; padding-bottom:0; }
+  #capPage tbody td { display:flex; gap:6px; align-items:center; border-top:0; }
+  #capPage tbody td:last-child { width:auto; }
+  #capPage tbody td:last-child::before { content:"Баллы"; color:var(--ink2); font-weight:400; }
+  #capPage td input { margin:0; max-width:60px; }
+}
 </style>
 </head>
 <body>
@@ -416,10 +506,6 @@
     <div class="logo"><svg class="i" viewBox="0 0 24 24"><path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M17 21H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l5 5v11a2 2 0 0 1-2 2z"/><path d="M12 11v6M9 14h6"/></svg></div>
     <div>
       <h1>История болезни</h1>
-      <div class="sub">Высоцкий Лев Ильич<br>
-        <a href="mailto:LVsurgeon@yandex.ru">LVsurgeon@yandex.ru</a> ·
-        <a href="https://t.me/LVplastics" target="_blank" rel="noopener noreferrer">TG @LVplastics</a>
-      </div>
     </div>
     <button class="ghost" id="newPatient" title="Очистить данные пациента (настройки врача сохранятся)">
       <svg class="i" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/></svg>Новый</button>
@@ -627,6 +713,7 @@
           </div>
           <div class="hint">Идёт в предоперационный эпикриз и оба выписных эпикриза.</div>
         </div>
+        <button type="button" class="ghost addbtn" id="capOpen">Шкала Каприни <span id="capStatus"></span> →</button>
       </div>
     </details>
 
@@ -733,6 +820,16 @@
         </div>
       </div>
     </details>
+    <details class="about">
+      <summary>О проекте и обратная связь</summary>
+      <div>
+        <strong>МИС Local</strong>
+        <p>Бесплатный конструктор медицинских документов</p>
+        <p>Автор: Высоцкий Лев Ильич</p>
+        <a href="mailto:LVsurgeon@yandex.ru">LVsurgeon@yandex.ru</a>
+        <a href="https://t.me/LVplastics" target="_blank" rel="noopener noreferrer">TG @LVplastics</a>
+      </div>
+    </details>
   </div>
 
   <div class="p-foot">
@@ -786,6 +883,41 @@
 <div id="toast" role="status" aria-live="polite"></div>
 
 
+<main id="capPage" hidden aria-labelledby="capHeading">
+  <div class="cap-wrap">
+    <button type="button" class="ghost" id="capBack">← Вернуться к истории</button>
+    <h1 id="capHeading">Оценка риска ВТЭО по шкале Каприни</h1>
+    <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC6714938/" target="_blank" rel="noopener noreferrer">Caprini RAM 2013 · Cronin и соавт., 2019</a>
+    <section class="cap-settings">
+      <div class="fld">
+        <label for="capDate">Дата оценки</label>
+        <input type="date" id="capDate">
+      </div>
+      <div class="fld">
+        <label for="capAssessor">ФИО врача, проводившего оценку</label>
+        <input type="text" id="capAssessor" autocomplete="off">
+      </div>
+      <div class="fld" style="grid-column:1/-1">
+        <label for="capTiming">Время всей операции в разделе «Госпитализация»</label>
+        <select id="capTiming">
+          <option value="">Неизвестно · оценить вручную</option>
+          <option value="plan">План с учётом анестезии</option>
+          <option value="actual">Факт с учётом анестезии</option>
+        </select>
+      </div>
+      <div id="capTimeNote" role="status"></div>
+    </section>
+    <p>Цветом выделены автоматические отметки. ИМТ сравнивается с порогами до округления.
+      Оставьте «—», если данных нет. В сумму входят только подтверждённые факторы.
+      Изменения попадут в комплект после нажатия кнопки внизу.</p>
+    <div id="capFactors"></div>
+    <footer>
+      <div aria-live="polite"><strong id="capTotal"></strong><small id="capPending"></small></div>
+      <button type="button" class="ghost" id="capRemove" hidden>Убрать лист</button>
+      <button type="button" class="tbtn primary" id="capInclude">Добавить в комплект</button>
+    </footer>
+  </div>
+</main>
 <dialog id="personal-dialog"></dialog>
 <script type="application/json" id="portable-profile">null</script>
 <script>"use strict";
@@ -4686,7 +4818,9 @@ function updateHints(){
   $("hAge").textContent=age!==null&&age>=0&&age<130?age+" "+yearsWord(age):"";
   $("hSex").textContent=c.fio&&$("sex").value==="auto"?(c.sex==="m"?"муж.":"жен.")+" - по ФИО":"";
   const hh=parseFloat(c.height)/100,w=parseFloat(c.weight);
-  $("hBmi").textContent=hh>0&&w>0?"ИМТ "+(w/hh/hh).toFixed(1).replace(".",","):"";
+  const bmi=hh>0&&w>0?w/hh/hh:null;
+  $("hBmi").textContent=bmi!==null?"ИМТ "+bmi.toFixed(1).replace(".",","):"";
+  caprini.read(c.dob,bmi,$("hBmi").textContent,c.opStart,c.opEnd);
   $("hAnest").textContent=$("anest").value==="auto"&&c.sel.length?"→ "+(c.anest==="eth"?"КЭТН":"ЛМА"):"";
   const n=ops.length, ot=opTimes(c,ops), dc=docCount(c);
   $("hOpEnd").textContent=c.opEnd||!n?"":"авто "+minToHM(ot.e);
@@ -4734,9 +4868,9 @@ function buildNav(){
 function generate(){
   const {c,ops}=updateHints();
   if(mode==="exam")return showParts(exams.map((ex,i)=>buildExamDoc(c,ops,ex,i,exams[i-1])));
-  if(!ops.length)return showParts([]);
+  if(!ops.length)return showParts(caprini.sheets());
   showParts((c.consult?buildConsults(c):[]).concat([buildPrimary(c,ops),buildPreop(c,ops),buildProtocol(c,ops)],
-    buildExams(c,ops),buildDischarges(c,ops)));
+    buildExams(c,ops),buildDischarges(c,ops),caprini.sheets()));
 }
 function schedule(){ generate(); }
 const INPUT_IDS=["fio","card","dob","dop","sex","blood","height","weight","allergy","habits","past","therapy","heredity","implHist","concom","compl","anamnesis","labs",
@@ -4775,6 +4909,7 @@ const PATIENT_DEFAULTS={fio:"",card:"",dob:"",height:"",weight:"",anamnesis:"",l
   hrAdm:"76",bpAdm:"120/70",tAdm:"36,6",hrPost:"72",bpPost:"100/60",tPost:"36,6",hrDis:"72",bpDis:"105/60",tDis:"36,6",
   dConsult2:"",nights:"1",anest:"auto",opFilter:""};
 $("newPatient").addEventListener("click",()=>{
+  caprini.reset();
   Object.entries(PATIENT_DEFAULTS).forEach(([id,v])=>$(id).value=v);
   document.querySelectorAll("#ops input,#lipoZones input").forEach(i=>i.checked=false);
   operationQueue.length=0; documentEdits.clear(); protocolEdits.clear();
@@ -5110,6 +5245,7 @@ function blocksOf(bodyEl){
   return out;
 }
 function bodyToWordML(bodyEl,breakBefore,pageIndex){
+  if(bodyEl.querySelector(".cap-sheet"))return capriniWord(bodyEl.firstElementChild,breakBefore);
   let out="";
   blocksOf(bodyEl).forEach((p,i)=>{
     const st=(p.getAttribute("style")||"")+";"+(p.getAttribute("align")?"text-align:"+p.getAttribute("align"):"");
@@ -5529,6 +5665,305 @@ $("recAdd").addEventListener("click",()=>{
   schedule();
 });
 $("recNew").addEventListener("keydown",event=>{if(event.key==="Enter")$("recAdd").click();});
+
+// Cronin et al., Caprini RAM 2013, Table 1 and criteria interpretation.
+// https://pmc.ncbi.nlm.nih.gov/articles/PMC6714938/#table1-1076029619838052
+const capriniGroups = [
+  {weight:1, title:"Сейчас или за последний месяц", factors:[
+    ["age41","Возраст 41–60 лет"],
+    ["minor","Малая операция <45 мин с анестезией","При планировании учитывается ожидаемая длительность всей сессии."],
+    ["previous","Другая большая операция >45 мин за последний месяц"],
+    ["veins","Видимые варикозно расширенные вены","Выбухающие вены. Сосудистые звёздочки и удалённые вены не учитываются."],
+    ["bowel","Воспалительные заболевания кишечника в анамнезе","Включая болезнь Крона и язвенный колит в ремиссии. Синдром раздражённого кишечника и дивертикулёз не учитываются."],
+    ["edema","Отёк одной или обеих ног в настоящее время"],
+    ["bmi25","ИМТ >25 кг/м²"],
+    ["infarct","Острый инфаркт миокарда за последний месяц"],
+    ["heart","Застойная сердечная недостаточность","Эпизод за месяц или текущая медикаментозная терапия. Одной фракции выброса недостаточно."],
+    ["infection","Тяжёлая инфекция, в том числе пневмония или сепсис","Требующая госпитализации и внутривенного введения антибиотиков."],
+    ["lung","Заболевание лёгких (за каждый диагноз)","Эмфизема, ХОБЛ, интерстициальные заболевания, нарушения функции лёгких. Исключаются астма и рестрикция вследствие ожирения.","диагнозов"],
+    ["shortRest","Постельный режим или ограничение подвижности <72 ч, включая съёмный ортез ноги","Невозможно непрерывно пройти около 9 м или задействовать мышцы обеих голеней при ходьбе."]
+  ]},
+  {weight:1, title:"Дополнительные факторы сейчас или за последний месяц", factors:[
+    ["bmi40","ИМТ >40 кг/м² (дополнительно к ИМТ >25)"],
+    ["smoking","Курение в течение последнего месяца, включая вейпинг"],
+    ["insulin","Сахарный диабет, требующий инсулина"],
+    ["chemo","Химиотерапия по любому показанию","В том числе метотрексат при ревматоидном артрите."],
+    ["blood","Одно или несколько переливаний крови"],
+    ["long","Фактическая длительность текущей операции с анестезией >2 ч","Только по факту. Не добавляется за эндопротезирование тазобедренного или коленного сустава."]
+  ]},
+  {weight:1, title:"Только для женщин", factors:[
+    ["hormones","Текущая гормональная контрацепция или заместительная гормональная терапия","Включая эстрогенсодержащие контрацептивы и эстрогеноподобные препараты, в том числе ралоксифен, тамоксифен, анастрозол и летрозол. Тестостерон не учитывается."],
+    ["pregnancy","Беременность или роды в течение последнего месяца"],
+    ["obstetric","Необъяснимое мертворождение, ≥3 самопроизвольных выкидышей, преждевременные роды с токсикозом или рождение ребёнка с задержкой роста в анамнезе"]
+  ]},
+  {weight:2, factors:[
+    ["age61","Возраст 61–74 года"],
+    ["cancer","Злокачественное новообразование сейчас или в анамнезе (за каждый случай)","Исключается рак кожи, учитываются меланома и протоковый рак in situ. Миелодиспластический синдром учитывается при необходимости химиотерапии.","случаев"],
+    ["major","Большая операция >45 мин с анестезией, включая лапароскопию и артроскопию","Не добавляется за эндопротезирование тазобедренного или коленного сустава."],
+    ["cast","Несъёмный гипс или фиксатор, ограничивающий движение ноги, за последний месяц","Включая ходьбу на костылях без опоры на ногу."],
+    ["line","Центральный венозный доступ, PICC или порт за последний месяц"],
+    ["rest","Постельный режим или ограничение подвижности ≥72 ч","Невозможно непрерывно пройти около 9 м или задействовать мышцы обеих голеней при ходьбе."]
+  ]},
+  {weight:3, factors:[
+    ["age75","Возраст ≥75 лет"],
+    ["vte","ТГВ, ТЭЛА или тромбоз поверхностных вен в анамнезе (за эпизод)","Одновременные ТГВ и ТЭЛА считаются одним эпизодом. Артериальные тромбозы не учитываются.","эпизодов"],
+    ["family","Семейный анамнез венозных тромбозов","Учитываются родственники до третьей степени включительно."],
+    ["thrombophilia","Подтверждённая наследственная или приобретённая тромбофилия, включая семейные маркеры","По 3 балла за каждый генетический маркер, в том числе у родственника, если у пациента он не исключён. Примеры: фактор V Лейден, протромбин 20210A, дефицит антитромбина III, протеинов C или S. Приобретённые факторы включают волчаночный антикоагулянт, антифосфолипидные антитела, миелопролиферативные заболевания, ГИТ, гомоцистеинемию и ВИЧ.","факторов"]
+  ]},
+  {weight:5, title:"Сейчас или за последний месяц", factors:[
+    ["joint","Плановое эндопротезирование тазобедренного или коленного сустава (за операцию)","Двустороннее или двухэтапное вмешательство — две операции. Укажите, относится ли замена сустава к текущей сессии.","операций"],
+    ["fracture","Перелом бедра, таза или ноги","Вмешательство по поводу перелома и иммобилизация оцениваются дополнительно."],
+    ["trauma","Тяжёлая травма, например множественные переломы"],
+    ["spinal","Травма спинного мозга с параличом"],
+    ["stroke","Инсульт"]
+  ]}
+];
+
+function capriniTime(start,end,timing){
+  const interval=(start||"…")+"–"+(end||"…");
+  const manual=reason=>({note:interval+". "+reason+" Выберите факторы вручную."});
+  if(!start||!end)return manual("Не заполнено начало или окончание операции.");
+  if(!timing)return manual("Не подтверждены вид времени и учёт анестезии.");
+  const minutes=hmToMin(end)-hmToMin(start);
+  if(minutes<=0)return manual("Окончание не позже начала, длительность неоднозначна.");
+  const note=(timing==="actual"?"Факт":"План")+" с анестезией · "+interval+" · "+minutes+" мин";
+  const reason=minutes===45?". Ровно 45 минут не входит ни в <45, ни в >45. Выберите вид операции вручную.":"";
+  return {minutes,note,reason};
+}
+
+function capriniAuto({dob,bmi,bmiText,start,end},date,timing,currentJoint){
+  const auto={};
+  function set(id,yes,note){ auto[id]={count:yes?1:0,note}; }
+  if(dob&&date){
+    const age=ageAt(dob,new Date(date+"T00:00:00"));
+    if(age>=0&&age<130){
+      const note=age+" "+yearsWord(age)+" на дату оценки";
+      set("age41",age>=41&&age<=60,note);
+      set("age61",age>=61&&age<=74,note);
+      set("age75",age>=75,note);
+    }
+  }
+  if(Number.isFinite(bmi)&&bmi>0){
+    set("bmi25",bmi>25,bmiText);
+    set("bmi40",bmi>40,bmiText);
+  }
+  // The interval describes one session, regardless of the number of stages.
+  const {minutes,note,reason=""}=capriniTime(start,end,timing);
+  if(currentJoint){
+    for(const id of ["minor","major","long"])set(id,false,"Учтено эндопротезирование в текущей сессии");
+  }else if(minutes!=null){
+    if(minutes!==45){
+      set("minor",minutes<45,note);
+      set("major",minutes>45,note);
+    }
+    if(timing==="actual")set("long",minutes>120,note);
+    else auto.long={count:null,note:"План. Фактическое время неизвестно."};
+  }
+  return {auto,note:note+reason};
+}
+
+const caprini=(()=>{
+  const page=$("capPage"), date=$("capDate"), timing=$("capTiming");
+  const rows=new Map();
+  let source, included="", scrollY=0;
+
+  function groupHeading({weight,title}){
+    return weight+" "+plural(weight,"балл","балла","баллов")+(title?" · "+title:"");
+  }
+
+  function buildTable(){
+    for(const group of capriniGroups){
+      const {weight,factors}=group;
+      const table=document.createElement("table");
+      table.innerHTML='<caption>'+groupHeading(group)+'</caption>'+
+        '<thead><tr><th>Фактор риска</th><th>У пациента</th><th>Баллы</th></tr></thead>';
+      const body=table.createTBody();
+      for(const [id,label,hint,unit] of factors){
+        const tr=body.insertRow();
+        tr.dataset.factor=id;
+        tr.innerHTML='<th scope="row"><label for="cap-'+id+'">'+esc(label)+'</label>'+
+          (hint?'<small>'+esc(hint)+'</small>':'')+'<span></span></th>'+
+          '<td><select id="cap-'+id+'"><option value="">—</option>'+
+          (id==="joint"?'<option value="1">Да, сейчас</option><option value="past">Да, ранее</option>':'<option value="1">Да</option>')+
+          '<option value="0">Нет</option></select></td><td>—</td>';
+        const select=tr.querySelector("select");
+        let quantity;
+        if(unit){
+          quantity=document.createElement("input");
+          quantity.type="number";
+          quantity.min="1";
+          quantity.value="1";
+          quantity.setAttribute("aria-label","Количество "+unit+" · "+label);
+          quantity.hidden=true;
+          tr.cells[1].append(quantity);
+          quantity.addEventListener("input",render);
+        }
+        select.addEventListener("change",()=>{ reconcile(id); render(); });
+        rows.set(id,{tr,select,quantity,weight,label});
+      }
+      $("capFactors").append(table);
+    }
+  }
+
+  // A manual answer applies to a single age band, mobility period or operation.
+  function reconcile(id){
+    const select=key=>rows.get(key).select;
+    if(select(id).value==="1"){
+      for(const group of [["age41","age61","age75"],["minor","major"],["shortRest","rest"]]){
+        if(group.includes(id))for(const other of group){
+          if(other!==id&&select(other).value==="1")select(other).value="";
+        }
+      }
+      if(id==="bmi40")select("bmi25").value="1";
+      if(id==="minor"&&select("long").value==="1")select("long").value="";
+      if(id==="long"){
+        select("minor").value="";
+        select("major").value="1";
+      }
+    }else{
+      if(id==="bmi25"&&select("bmi40").value==="1")select("bmi40").value="";
+      if(id==="major"&&select("long").value==="1")select("long").value="";
+    }
+  }
+
+  function render(){
+    const currentJoint=rows.get("joint").select.value==="1";
+    const {auto,note}=capriniAuto(source,date.value,timing.value,currentJoint);
+    $("capTimeNote").textContent=note;
+    let sum=0, pending=0;
+    for(const [id,row] of rows){
+      const {tr,select,quantity,weight}=row;
+      const automatic=auto[id];
+      if(automatic)select.value=automatic.count===null?"":String(automatic.count);
+      else if(select.disabled)select.value="";
+      select.disabled=!!automatic;
+      tr.classList.toggle("cap-auto",!!automatic);
+      tr.querySelector("span").textContent=automatic?"Авто · "+automatic.note:"";
+      let count=select.value===""?null:select.value==="0"?0:1;
+      if(quantity){
+        quantity.hidden=count!==1;
+        if(!quantity.hidden){
+          const n=quantity.valueAsNumber;
+          count=Number.isSafeInteger(n)&&n>=1?n:null;
+        }
+      }
+      if(count===null)pending++;
+      else sum+=count*weight;
+      row.points=count===null?"—":String(count*weight);
+      row.mark=count===null?"—":select.selectedOptions[0].textContent+(quantity&&count?" × "+count:"");
+      row.note=automatic?.note;
+      tr.cells[2].textContent=row.points;
+      tr.classList.toggle("cap-yes",count>0);
+    }
+    $("capTotal").textContent="Сумма баллов: "+(sum||!pending?sum:"—");
+    $("capPending").textContent=pending?"Без ответа: "+pending+" из "+rows.size:"Все факторы оценены";
+    $("capRemove").hidden=!included;
+    $("capInclude").textContent=included?"Обновить в комплекте":"Добавить в комплект";
+  }
+
+  function snapshot(){
+    const title=$("capHeading").textContent;
+    const stamp=date.value?fmtDMY(new Date(date.value+"T00:00:00")):"—";
+    const heading='<div><b>Дата оценки: </b>'+esc(stamp)+'</div>'+
+      '<div><b>ФИО пациента: </b>'+esc(val("fio")||"—")+'</div>'+
+      '<div><b>Номер карты: </b>'+esc(val("card")||"—")+'</div>'+
+      '<div><b>ФИО врача: </b>'+esc(val("capAssessor")||"—")+'</div>'+
+      '<div style="text-align:center"><b>'+title+'</b></div>'+
+      '<div>Caprini RAM 2013 · Cronin и соавт., 2019 · DOI 10.1177/1076029619838052</div>';
+    let table='<table><thead><tr><th>Фактор риска</th><th>Вес</th><th>Отметка</th><th>Баллы</th></tr></thead><tbody>';
+    for(const group of capriniGroups){
+      table+='<tr><th colspan="4">'+esc(groupHeading(group))+'</th></tr>';
+      for(const [id] of group.factors){
+        const {label,weight,mark,points,note}=rows.get(id);
+        const factor=label+(note?" · Авто: "+note:"");
+        table+='<tr><td>'+esc(factor)+'</td><td>'+weight+'</td><td>'+esc(mark)+'</td><td>'+points+'</td></tr>';
+      }
+    }
+    const total='<div><b>'+esc($("capTotal").textContent)+'</b> · '+esc($("capPending").textContent)+'</div>';
+    return docShell(title,'<div class="cap-sheet">'+heading+table+'</tbody></table>'+
+      '<div>«—» означает отсутствие ответа. Учтены только подтверждённые факторы.</div>'+total+'</div>');
+  }
+
+  function back(){
+    document.body.classList.remove("cap-open");
+    page.hidden=true;
+    window.scrollTo(0,scrollY);
+    $("capOpen").focus({preventScroll:true});
+  }
+  $("capOpen").addEventListener("click",()=>{
+    if(!rows.size){
+      buildTable();
+      date.value=localISO(new Date());
+    }
+    scrollY=window.scrollY;
+    render();
+    document.body.classList.add("cap-open");
+    page.hidden=false;
+    page.scrollTop=0;
+    $("capBack").focus({preventScroll:true});
+  });
+  $("capBack").addEventListener("click",back);
+  page.addEventListener("keydown",event=>{if(event.key==="Escape")back();});
+  date.addEventListener("input",render);
+  timing.addEventListener("change",render);
+  function publish(sheet){
+    included=sheet;
+    $("capStatus").textContent=sheet?"· лист добавлен":"";
+    back();
+    generate();
+  }
+  $("capInclude").addEventListener("click",()=>publish(snapshot()));
+  $("capRemove").addEventListener("click",()=>publish(""));
+
+  return {
+    read(dob,bmi,bmiText,start,end){
+      source={dob,bmi,bmiText,start,end};
+      if(!page.hidden)render();
+    },
+    sheets(){return included?[included]:[];},
+    reset(){
+      included="";
+      $("capStatus").textContent="";
+      rows.clear();
+      $("capFactors").replaceChildren();
+      timing.value="";
+      date.value="";
+      $("capAssessor").value="";
+    }
+  };
+})();
+
+// Read the frozen preview, including its marks, instead of scoring again at export.
+function capriniWord(sheet,breakBefore){
+  const widths=[6488,700,1450,1000]; // A4 text area in twips
+  function paragraph(node,center,first=false){
+    const props=(first&&breakBefore?'<w:pageBreakBefore/>':'')+
+      '<w:spacing w:before="0" w:after="0" w:line="264" w:lineRule="auto"/>'+
+      (center?'<w:jc w:val="center"/>':'');
+    return '<w:p><w:pPr>'+props+'</w:pPr>'+wrunsOf(node,node.tagName==="TH",false)+'</w:p>';
+  }
+  function table(table){
+    const borders=["top","left","bottom","right","insideH","insideV"]
+      .map(edge=>'<w:'+edge+' w:val="single" w:sz="4" w:color="777777"/>').join("");
+    const grid=widths.map(width=>'<w:gridCol w:w="'+width+'"/>').join("");
+    let xml='<w:tbl><w:tblPr><w:tblW w:w="9638" w:type="dxa"/><w:tblBorders>'+borders+
+      '</w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>'+grid+'</w:tblGrid>';
+    for(const row of table.rows){
+      const heading=row.parentNode===table.tHead;
+      xml+='<w:tr><w:trPr><w:cantSplit/>'+(heading?'<w:tblHeader/>':'')+'</w:trPr>';
+      for(const cell of row.cells){
+        const span=cell.colSpan, i=cell.cellIndex;
+        const width=widths.slice(i,i+span).reduce((sum,n)=>sum+n,0);
+        xml+='<w:tc><w:tcPr><w:tcW w:w="'+width+'" w:type="dxa"/>'+
+          (span>1?'<w:gridSpan w:val="'+span+'"/>':'')+
+          '<w:vAlign w:val="center"/></w:tcPr>'+paragraph(cell,i>0)+'</w:tc>';
+      }
+      xml+='</w:tr>';
+    }
+    return xml+'</w:tbl>';
+  }
+  return [...sheet.children].map((node,i)=>node.tagName==="TABLE"?table(node):paragraph(node,node.style.textAlign==="center",i===0)).join("");
+}
 
 $("settingsBtn").addEventListener("click",()=>showSettings());
 $("hdrBtn").addEventListener("click",()=>showSettings("header"));
