@@ -38,7 +38,7 @@
   #panel{width:400px;min-width:400px;height:100vh;display:flex;flex-direction:column;background:var(--panel);
     border-right:1px solid var(--line);transition:margin-left .25s ease;}
   body.collapsed #panel{margin-left:-400px;}
-  .p-head{display:flex;align-items:center;gap:12px;padding:18px 20px 14px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,var(--accent-soft),transparent);}
+  .p-head{display:flex;align-items:center;gap:8px;padding:18px 12px 14px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,var(--accent-soft),transparent);}
   .logo{width:38px;height:38px;border-radius:10px;background:linear-gradient(135deg,var(--accent2) 0%,var(--accent) 100%);
     color:#fff;display:grid;place-items:center;flex:none;box-shadow:0 2px 6px var(--accent-shadow);}
   .logo svg{width:20px;height:20px;stroke-width:1.8;}
@@ -419,6 +419,29 @@
 .about p { margin:4px 0 8px; }
 @media print { .about { display:none; } }
 
+.p-head #newPatient { margin-left:0; }
+#usageGuideBtn { color:var(--accent); padding-inline:8px; }
+#usageGuideBtn [aria-hidden] { display:none; }
+#usageGuide {
+  width:min(570px,calc(100% - 24px)); max-height:88dvh; padding:0 22px 20px;
+  color:var(--ink); background:var(--card); border:1px solid var(--line);
+  border-radius:var(--r); box-shadow:var(--shadow); font-size:14px; line-height:1.5;
+}
+#usageGuide::backdrop { background:#18212b88; }
+#usageGuide header { position:sticky; top:0; display:flex; align-items:center; gap:8px; padding:14px 0; background:var(--card); border-bottom:1px solid var(--line); }
+#usageGuide h2 { font-size:18px; margin:0; }
+#usageGuide h3 { font-size:15px; margin:16px 0 0; color:var(--accent); }
+#usageGuide p { margin:7px 0 0; }
+@media (max-width:399px) {
+  #usageGuideBtn { justify-content:center; width:40px; height:40px; flex:none; font-size:17px; }
+  #usageGuideBtn span:first-child { display:none; }
+  #usageGuideBtn [aria-hidden] { display:inline; }
+  #usageGuide { padding-inline:14px; }
+  #usageGuide h2 { font-size:16px; }
+  #usageGuideClose, .p-head #newPatient { min-height:40px; }
+}
+@media print { #usageGuideBtn, #usageGuide, #usageGuide::backdrop { display:none; } }
+
 @media screen {
   body.cap-open #main, body.cap-open #panel { display:none; }
 }
@@ -507,6 +530,9 @@
     <div>
       <h1>История болезни</h1>
     </div>
+    <button type="button" class="ghost" id="usageGuideBtn" aria-label="Как пользоваться" aria-haspopup="dialog" aria-controls="usageGuide">
+      <span>Как пользоваться</span><span aria-hidden="true">?</span>
+    </button>
     <button class="ghost" id="newPatient" title="Очистить данные пациента (настройки врача сохранятся)">
       <svg class="i" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/></svg>Новый</button>
   </div>
@@ -918,6 +944,26 @@
     </footer>
   </div>
 </main>
+<dialog id="usageGuide" aria-labelledby="usageGuideTitle">
+  <header>
+    <h2 id="usageGuideTitle">Как пользоваться</h2>
+    <button type="button" class="ghost" id="usageGuideClose">Закрыть</button>
+  </header>
+  <section>
+    <h3>Пользоваться готовым конструктором</h3>
+    <p>В разделе «Операции» выберите вмешательство из готовой библиотеки. Введите данные в разделе «Пациент».</p>
+    <p>Если нужен отдельный лист Каприни, откройте «Обследование» → «Шкала Каприни». Заполните шкалу и нажмите «Добавить в комплект».</p>
+    <p>Проверьте документы в предпросмотре и нажмите <b>«Скачать Word»</b>.</p>
+  </section>
+  <section>
+    <h3>Собрать свой конструктор</h3>
+    <p>Откройте <b>«Настройки»</b> (шестерёнка внизу формы). В разделе «Создать шапку» укажите данные клиники, а в разделе «Бригада» добавьте сотрудников.</p>
+    <p>В разделе «Библиотека операций» оставьте нужные операции. Чтобы задать диагноз и текст этапа протокола, откройте карточку или нажмите «Добавить операцию» в нужной группе.</p>
+    <p>В разделе «Библиотека назначений» отредактируйте готовый набор или нажмите «Добавить набор».</p>
+    <p>Настройки сохраняются автоматически в этом профиле браузера. У других пользователей конструктор не изменится.</p>
+    <p>Для работы без интернета выберите «Импорт и экспорт» → <b>«Скачать мой конструктор»</b>. Откройте скачанный HTML-файл в браузере.</p>
+  </section>
+</dialog>
 <dialog id="personal-dialog"></dialog>
 <script type="application/json" id="portable-profile">null</script>
 <script>"use strict";
@@ -5965,6 +6011,8 @@ function capriniWord(sheet,breakBefore){
   return [...sheet.children].map((node,i)=>node.tagName==="TABLE"?table(node):paragraph(node,node.style.textAlign==="center",i===0)).join("");
 }
 
+$("usageGuideBtn").addEventListener("click",()=>$("usageGuide").showModal());
+$("usageGuideClose").addEventListener("click",()=>$("usageGuide").close());
 $("settingsBtn").addEventListener("click",()=>showSettings());
 $("hdrBtn").addEventListener("click",()=>showSettings("header"));
 $("personal-dialog").addEventListener("close",refreshProfile);

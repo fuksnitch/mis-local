@@ -30,7 +30,7 @@
   #panel{width:400px;min-width:400px;height:100vh;display:flex;flex-direction:column;background:var(--panel);
     border-right:1px solid var(--line);transition:margin-left .25s ease;}
   body.collapsed #panel{margin-left:-400px;}
-  .p-head{display:flex;align-items:center;gap:12px;padding:18px 20px 14px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,var(--accent-soft),transparent);}
+  .p-head{display:flex;align-items:center;gap:8px;padding:18px 12px 14px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,var(--accent-soft),transparent);}
   .logo{width:38px;height:38px;border-radius:10px;background:linear-gradient(135deg,var(--accent2) 0%,var(--accent) 100%);
     color:#fff;display:grid;place-items:center;flex:none;box-shadow:0 2px 6px var(--accent-shadow);}
   .logo svg{width:20px;height:20px;stroke-width:1.8;}
@@ -410,3 +410,26 @@
 .about strong { font-size:16px; color:var(--ink); }
 .about p { margin:4px 0 8px; }
 @media print { .about { display:none; } }
+
+.p-head #newPatient { margin-left:0; }
+#usageGuideBtn { color:var(--accent); padding-inline:8px; }
+#usageGuideBtn [aria-hidden] { display:none; }
+#usageGuide {
+  width:min(570px,calc(100% - 24px)); max-height:88dvh; padding:0 22px 20px;
+  color:var(--ink); background:var(--card); border:1px solid var(--line);
+  border-radius:var(--r); box-shadow:var(--shadow); font-size:14px; line-height:1.5;
+}
+#usageGuide::backdrop { background:#18212b88; }
+#usageGuide header { position:sticky; top:0; display:flex; align-items:center; gap:8px; padding:14px 0; background:var(--card); border-bottom:1px solid var(--line); }
+#usageGuide h2 { font-size:18px; margin:0; }
+#usageGuide h3 { font-size:15px; margin:16px 0 0; color:var(--accent); }
+#usageGuide p { margin:7px 0 0; }
+@media (max-width:399px) {
+  #usageGuideBtn { justify-content:center; width:40px; height:40px; flex:none; font-size:17px; }
+  #usageGuideBtn span:first-child { display:none; }
+  #usageGuideBtn [aria-hidden] { display:inline; }
+  #usageGuide { padding-inline:14px; }
+  #usageGuide h2 { font-size:16px; }
+  #usageGuideClose, .p-head #newPatient { min-height:40px; }
+}
+@media print { #usageGuideBtn, #usageGuide, #usageGuide::backdrop { display:none; } }
